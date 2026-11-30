@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { byOrder, useStore } from '../lib/store'
-import { todayStr } from '../lib/dates'
+import { toDateStr, todayStr } from '../lib/dates'
 import type { Task } from '../lib/types'
 import { QuickAdd } from './QuickAdd'
 import { TaskRow } from './TaskRow'
@@ -81,7 +81,8 @@ export function TodayView() {
   const active = top.filter((t) => !t.completed && t.dueDate && t.dueDate <= today).sort(byDue)
   const overdue = active.filter((t) => t.dueDate! < today)
   const dueToday = active.filter((t) => t.dueDate === today)
-  const doneToday = top.filter((t) => t.completed && t.completedAt && t.completedAt.slice(0, 10) === today)
+  // completedAt is stored in UTC, so convert it to a local date before comparing.
+  const doneToday = top.filter((t) => t.completed && t.completedAt && toDateStr(new Date(t.completedAt)) === today)
   const firstGroup = [...groups].sort(byOrder)[0]
 
   return (

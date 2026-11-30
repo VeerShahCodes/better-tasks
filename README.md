@@ -4,7 +4,7 @@ A personal task app (PWA) with groups, progress bars, due dates, recurring tasks
 
 - Live site: https://better-tasks-ten.vercel.app (Vercel redeploys automatically from `main` on GitHub)
 - Sync: Supabase project `better-tasks` (organization "Personal"). Sign in from the sidebar to sync devices.
-- Google Calendar: coming in phase 3.
+- Google Calendar: tasks with due dates are copied to a "Better Tasks" calendar (sidebar → Google Calendar).
 
 ## Run it on your computer
 
@@ -31,6 +31,8 @@ To try it on your phone over your home Wi‑Fi, run `npm run dev -- --host` and 
 | `src/lib/sync.ts` | Sync with Supabase: sign-in, sending local changes, downloading changes, live updates |
 | `src/components/Account.tsx` | Sign-in dialog and the sync status in the sidebar |
 | `supabase/schema.sql` | Database setup (tables + security rules). Already applied; kept for reference. |
+| `supabase/calendar.sql` | Calendar setup: Google connection table and the trigger that calls the calendar function. Already applied. |
+| `supabase/functions/calendar/index.ts` | The server-side "calendar" function (runs on Supabase). Copy of what's deployed. |
 | `src/lib/dates.ts` | Due-date labels and the "what's the next date?" logic for repeating tasks |
 | `src/components/Views.tsx` | Today view and group view |
 | `src/components/TaskRow.tsx` | One task in the list |
@@ -95,5 +97,18 @@ Once installed, the app opens full screen and works offline.
 - Signing out clears that device's copy. Your data stays in your account.
 - New sign-ups are switched off in Supabase (Authentication → Sign In / Providers), so nobody else can create an account. Turn it back on there if you ever need another account.
 - Forgot your password? Supabase dashboard → Authentication → Users → your user → **Send password recovery**.
+
+## How Google Calendar sync works
+
+- Connect once (sidebar → Google Calendar → **Connect**). It works for all your devices, because the copying happens on Supabase's servers.
+- Every task with a due date becomes an event in a calendar called **Better Tasks**: all-day if it has no time, 30 minutes if it does. The description shows progress, subtasks done, group and notes.
+- Edits update the event; completing adds a ✓ and turns it grey; clearing the date or deleting the task removes the event. Repeating tasks move to their next date when you complete them.
+- **Resync** in the sidebar rebuilds the calendar from your tasks (and removes stray events). **Disconnect** stops syncing; the calendar stays in Google until you delete it there.
+- If Google access ever stops working, the sidebar shows **Reconnect**.
+
+Setup details, in case you need to change them:
+- Google Cloud project "Better Tasks" (`peaceful-rex-516303-g5`): Calendar API enabled, OAuth app published ("In production", unverified, so Google shows a one-time warning), OAuth client "Better Tasks" with redirect URI `https://vyezanzvvxqpjeagnizg.supabase.co/functions/v1/calendar`.
+- Supabase → Edge Functions → **calendar**: "Verify JWT" is OFF (Google and the database must reach it); it checks your sign-in itself. Secrets `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set under Edge Functions → Secrets.
+- To change the function: edit `supabase/functions/calendar/index.ts`, then paste it into Supabase → Edge Functions → calendar → Code → **Deploy updates**, and check "Verify JWT" is still off.
 
 The Supabase key in `src/lib/sync.ts` is the *publishable* key. It's meant to be public: the database's Row Level Security rules are what keep your data private. Never put the *secret* key in the app.
