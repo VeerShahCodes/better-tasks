@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useStore } from './lib/store'
 import { Sidebar } from './components/Sidebar'
 import { GroupView, TodayView } from './components/Views'
@@ -9,6 +9,21 @@ export default function App() {
   const view = useStore((s) => s.view)
   const toast = useStore((s) => s.toast)
   const [drawer, setDrawer] = useState(false)
+
+  // After connecting Google Calendar, Google sends you back with ?calendar=...
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const result = params.get('calendar')
+    if (!result) return
+    const messages: Record<string, string> = {
+      connected: 'Google Calendar connected. Your tasks are being added now.',
+      cancelled: 'Google Calendar was not connected.',
+      'missing-permission': 'Please tick the calendar permission on Google’s page and try again.',
+      error: 'Could not connect Google Calendar. Please try again.',
+    }
+    useStore.getState().showToast(messages[result] ?? messages.error)
+    window.history.replaceState(null, '', window.location.pathname)
+  }, [])
 
   return (
     <div className="flex h-dvh">

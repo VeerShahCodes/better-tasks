@@ -254,6 +254,34 @@ export async function signUp(email: string, password: string): Promise<boolean> 
   return !data.session
 }
 
+// ---- Google Calendar (the work happens in the "calendar" Supabase Edge Function) ----
+export type CalendarStatus = 'connected' | 'needs_reconnect' | null
+
+export async function getCalendarStatus(): Promise<CalendarStatus> {
+  const { data, error } = await supabase.rpc('calendar_status')
+  if (error) throw error
+  return data
+}
+
+async function calendarRequest(action: string, extra: Record<string, unknown> = {}) {
+  const { data, error } = await supabase.functions.invoke('calendar', { body: { action, ...extra } })
+  if (error) throw error
+  return data
+}
+
+/** Sends you to Google to allow access; Google sends you back to the app afterwards. */
+export async function connectCalendar() {
+  await sync() // make sure everything is uploaded first
+  const { url } = await calendarRequest('connect', {
+    returnTo: window.location.origin,
+    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+  })
+  window.location.href = url
+}
+
+export const resyncCalendar = () => calendarRequest('resync') as Promise<{ synced: number; removed: number }>
+export const disconnectCalendar = () => calendarRequest('disconnect')
+
 /** Sign out and clear this device's copy (your data stays safe in your account). */
 export async function signOut() {
   if (hasPending() && !confirm('Some changes have not synced yet and will be lost. Sign out anyway?')) return

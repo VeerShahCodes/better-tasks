@@ -1,6 +1,19 @@
-// Sync status in the sidebar, and the sign-in dialog (email + password).
-import { useState } from 'react'
-import { signIn, signOut, signUp, sync, useSync } from '../lib/sync'
+// Sync status in the sidebar, the sign-in dialog (email + password),
+// and the Google Calendar connection.
+import { useEffect, useState } from 'react'
+import {
+  connectCalendar,
+  disconnectCalendar,
+  getCalendarStatus,
+  resyncCalendar,
+  signIn,
+  signOut,
+  signUp,
+  sync,
+  useSync,
+  type CalendarStatus,
+} from '../lib/sync'
+import { useStore } from '../lib/store'
 import { Icon } from './ui'
 
 const LABELS = {
@@ -37,6 +50,96 @@ export function AccountPanel() {
     )
   }
 
+  return (
+    <>
+      <CalendarPanel />
+      <SyncStatus status={status} email={email} error={error} />
+    </>
+  )
+}
+
+function CalendarPanel() {
+  const showToast = useStore((s) => s.showToast)
+  const [status, setStatus] = useState<CalendarStatus | undefined>(undefined)
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    getCalendarStatus()
+      .then(setStatus)
+      .catch(() => setStatus(null))
+  }, [])
+
+  async function run(action: () => Promise<void>) {
+    setBusy(true)
+    try {
+      await action()
+    } catch (e) {
+      showToast(`Calendar: ${e instanceof Error ? e.message : 'something went wrong'}`)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (status === undefined) return null
+  const link = 'text-xs text-slate-400 hover:text-slate-600 disabled:opacity-50'
+
+  return (
+    <div className="mb-2 rounded-lg bg-slate-50 px-3 py-2 text-sm">
+      <div className="flex items-center gap-2 text-slate-700">
+        <Icon name="calendar" className="size-4 shrink-0 text-slate-500" />
+        <span className="flex-1">Google Calendar</span>
+        {status === 'connected' && <span className="text-xs text-emerald-600">On</span>}
+      </div>
+      {status === 'connected' ? (
+        <div className="mt-1 flex gap-3">
+          <button
+            type="button"
+            disabled={busy}
+            className={link}
+            onClick={() =>
+              run(async () => {
+                const r = await resyncCalendar()
+                showToast(`Calendar up to date (${r.synced} tasks)`)
+              })
+            }
+          >
+            {busy ? 'Working…' : 'Resync'}
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            className={link}
+            onClick={() =>
+              confirm('Stop copying tasks to Google Calendar? (The calendar stays in Google; delete it there if you like.)') &&
+              run(async () => {
+                await disconnectCalendar()
+                setStatus(null)
+              })
+            }
+          >
+            Disconnect
+          </button>
+        </div>
+      ) : (
+        <>
+          {status === 'needs_reconnect' && (
+            <p className="mt-1 text-xs text-red-600">Google access expired. Reconnect to keep syncing.</p>
+          )}
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => run(connectCalendar)}
+            className="mt-1.5 w-full rounded-md bg-white px-2 py-1.5 text-xs font-medium text-blue-700 ring-1 ring-slate-200 hover:bg-blue-50 disabled:opacity-50"
+          >
+            {busy ? 'Opening Google…' : status === 'needs_reconnect' ? 'Reconnect' : 'Connect'}
+          </button>
+        </>
+      )}
+    </div>
+  )
+}
+
+function SyncStatus({ status, email, error }: { status: keyof typeof LABELS; email: string | null; error: string | null }) {
   return (
     <div className="mb-3 rounded-lg bg-slate-50 px-3 py-2 text-sm">
       <button
