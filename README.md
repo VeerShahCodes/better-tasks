@@ -13,12 +13,16 @@ A personal task app (PWA) with groups, progress bars, due dates, recurring tasks
 - **Priorities** (high / medium / low) shown as a coloured circle; groups can be sorted by your order, due date or priority.
 - **Undo** for completing, deleting, clearing and rescheduling (button in the message, or Ctrl+Z).
 - **Search** everything with Ctrl+K or `/`.
-- **Keyboard shortcuts:** `N` new task, `1` `2` `3` switch views, `?` shows them all.
+- **Keyboard shortcuts:** `N` new task, `1`–`4` switch views, `?` shows them all.
 - **Phone:** bottom tab bar, swipe a task right to complete, left to delete; badge with today's count on the home-screen icon (where supported).
 - **Per-task menu (⋯):** reschedule to today / tomorrow / next week, set priority, duplicate, delete.
 - **Group colours**, light / dark / match-device theme, subtasks with automatic progress, repeating tasks.
 - **Import from Google Tasks** (sidebar, or search "import"): one click with a read-only Google sign-in, or a Google Takeout `Tasks.json` file. Lists become groups (or merge into a group with the same name); re-importing only adds new tasks. Tasks that were already done don't create calendar events.
-- **Swipe between tabs** on your phone: swipe on empty space or from the screen edge (Today → Upcoming → Completed → groups); swipe right on Today to open your lists. **Pull down** at the top of a list to sync now.
+- **Swipe between tabs** on your phone: drag left/right anywhere and the next tab slides in (Today → Upcoming → Calendar → Completed → groups); swipe right on Today to open your lists. **Pull down** at the top of a list to sync now.
+- **Calendar tab:** month view with dots on days that have tasks; tap a day to see it and add tasks to it.
+- **Reminders:** "Remind me" in a task (needs a due date). Delivered as Google Calendar notifications, so turn on notifications for the Better Tasks calendar in the Google Calendar app.
+- **Stats:** tasks done this week and your day streak, at the top of Completed. Confetti when you finish everything due today.
+- **Accent colour:** the coloured dot next to the theme switch. Links in notes show as tappable chips.
 - **Select several tasks:** press and hold (phone) or Ctrl/Shift+click (computer), then complete, reschedule, move, set priority or delete them together.
 - **Keyboard:** `j`/`k` move through tasks, `x` complete, `e` open, `t` today, `s` select, `Del` delete.
 - Notes preview under each task; a small vibration on Android when completing.
