@@ -17,6 +17,13 @@ A personal task app (PWA) with groups, progress bars, due dates, recurring tasks
 - **Phone:** bottom tab bar, swipe a task right to complete, left to delete; badge with today's count on the home-screen icon (where supported).
 - **Per-task menu (⋯):** reschedule to today / tomorrow / next week, set priority, duplicate, delete.
 - **Group colours**, light / dark / match-device theme, subtasks with automatic progress, repeating tasks.
+- **Import from Google Tasks** (sidebar, or search "import"): one click with a read-only Google sign-in, or a Google Takeout `Tasks.json` file. Lists become groups (or merge into a group with the same name); re-importing only adds new tasks. Tasks that were already done don't create calendar events.
+- **Swipe between tabs** on your phone: swipe on empty space or from the screen edge (Today → Upcoming → Completed → groups); swipe right on Today to open your lists. **Pull down** at the top of a list to sync now.
+- **Select several tasks:** press and hold (phone) or Ctrl/Shift+click (computer), then complete, reschedule, move, set priority or delete them together.
+- **Keyboard:** `j`/`k` move through tasks, `x` complete, `e` open, `t` today, `s` select, `Del` delete.
+- Notes preview under each task; a small vibration on Android when completing.
+
+Google setup for importing (already done): Google Tasks API enabled in project `peaceful-rex-516303-g5`, and `https://better-tasks-ten.vercel.app` added under the OAuth client's "Authorized JavaScript origins". To import while running locally, also add `http://localhost:5173` there.
 
 ## Run it on your computer
 
