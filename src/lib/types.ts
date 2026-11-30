@@ -1,5 +1,6 @@
 // All the data shapes the app uses. Dates are stored as plain strings so they
-// are easy to save locally now and to send to a database (Supabase) later.
+// are easy to save locally and to send to the database (Supabase).
+// New fields are optional so older saved data keeps working.
 
 export type Freq = 'daily' | 'weekly' | 'monthly' | 'yearly'
 
@@ -9,11 +10,18 @@ export interface Recurrence {
   weekdays?: number[] // weekly only: 0 = Sunday ... 6 = Saturday
 }
 
+export type GroupSort = 'manual' | 'due' | 'priority'
+
 export interface Group {
   id: string
   name: string
   order: number
+  color?: string // one of GROUP_COLORS
+  sort?: GroupSort
 }
+
+/** 0 = none, 1 = low, 2 = medium, 3 = high */
+export type Priority = 0 | 1 | 2 | 3
 
 export interface Task {
   id: string
@@ -28,9 +36,19 @@ export interface Task {
   completed: boolean
   completedAt: string | null
   recurrence: Recurrence | null
+  priority?: Priority
   order: number
   createdAt: string
   updatedAt: string
 }
 
-export type View = { kind: 'today' } | { kind: 'group'; id: string }
+export type View =
+  | { kind: 'today' }
+  | { kind: 'upcoming' }
+  | { kind: 'completed' }
+  | { kind: 'group'; id: string }
+
+export const GROUP_COLORS = ['#3b82f6', '#8b5cf6', '#ec4899', '#ef4444', '#f97316', '#eab308', '#22c55e', '#14b8a6', '#64748b']
+
+export const PRIORITY_COLORS: Record<Priority, string> = { 0: '', 1: '#3b82f6', 2: '#f59e0b', 3: '#ef4444' }
+export const PRIORITY_LABELS: Record<Priority, string> = { 0: 'None', 1: 'Low', 2: 'Medium', 3: 'High' }

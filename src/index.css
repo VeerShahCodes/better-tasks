@@ -1,8 +1,114 @@
 @import "tailwindcss";
 
+/*
+  Colour tokens. Components use names like bg-surface / text-ink / border-line
+  so light and dark mode are both handled here in one place.
+*/
+:root {
+  --bg: #f6f7fb;
+  --surface: #ffffff;
+  --surface-2: #f1f3f8;
+  --surface-3: #e7eaf2;
+  --line: #e3e6ee;
+  --ink: #111827;
+  --ink-2: #4b5563;
+  --ink-3: #9aa1b0;
+  --accent: #4f6cf7;
+  --accent-ink: #ffffff;
+  --accent-soft: #eef1ff;
+  --accent-text: #3b56e0;
+  --danger: #e5484d;
+  --danger-soft: #fdecec;
+  --success: #22a06b;
+  --success-soft: #e6f6ee;
+  --warn: #d97706;
+  --overlay: rgb(15 23 42 / 0.35);
+  --shadow: 0 1px 2px rgb(16 24 40 / 0.05), 0 1px 3px rgb(16 24 40 / 0.06);
+  --shadow-lg: 0 12px 32px -8px rgb(16 24 40 / 0.18), 0 4px 8px -4px rgb(16 24 40 / 0.08);
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0d0f14;
+    --surface: #161a22;
+    --surface-2: #1d222c;
+    --surface-3: #262c38;
+    --line: #2a303c;
+    --ink: #eef0f5;
+    --ink-2: #b4bac7;
+    --ink-3: #6f7686;
+    --accent: #6d84ff;
+    --accent-ink: #0b0e16;
+    --accent-soft: #1e2440;
+    --accent-text: #93a5ff;
+    --danger: #ff6b6f;
+    --danger-soft: #3a1c1f;
+    --success: #3ccf8e;
+    --success-soft: #16302a;
+    --warn: #f5a524;
+    --overlay: rgb(0 0 0 / 0.55);
+    --shadow: 0 1px 2px rgb(0 0 0 / 0.4);
+    --shadow-lg: 0 16px 40px -8px rgb(0 0 0 / 0.6);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0d0f14;
+  --surface: #161a22;
+  --surface-2: #1d222c;
+  --surface-3: #262c38;
+  --line: #2a303c;
+  --ink: #eef0f5;
+  --ink-2: #b4bac7;
+  --ink-3: #6f7686;
+  --accent: #6d84ff;
+  --accent-ink: #0b0e16;
+  --accent-soft: #1e2440;
+  --accent-text: #93a5ff;
+  --danger: #ff6b6f;
+  --danger-soft: #3a1c1f;
+  --success: #3ccf8e;
+  --success-soft: #16302a;
+  --warn: #f5a524;
+  --overlay: rgb(0 0 0 / 0.55);
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.4);
+  --shadow-lg: 0 16px 40px -8px rgb(0 0 0 / 0.6);
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-text: var(--accent-text);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warn: var(--warn);
+  --color-overlay: var(--overlay);
+  --shadow-card: var(--shadow);
+  --shadow-pop: var(--shadow-lg);
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
 @layer base {
+  html,
   body {
-    @apply bg-slate-50 text-slate-900 antialiased;
+    background: var(--bg);
+    color: var(--ink);
+  }
+  body {
+    @apply antialiased;
     -webkit-tap-highlight-color: transparent;
     overscroll-behavior: none;
   }
@@ -12,4 +118,43 @@
   select {
     font-size: 16px;
   }
+  ::selection {
+    background: var(--accent-soft);
+  }
 }
+
+/* Small, quick animations */
+@keyframes pop {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.25); }
+  100% { transform: scale(1); }
+}
+@keyframes rise {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes sheet {
+  from { transform: translateY(24px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+@keyframes slide-in {
+  from { transform: translateX(24px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+.anim-pop { animation: pop 0.3s ease-out; }
+.anim-rise { animation: rise 0.22s ease-out both; }
+.anim-fade { animation: fade 0.18s ease-out both; }
+.anim-sheet { animation: sheet 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@media (min-width: 768px) {
+  .anim-sheet { animation-name: slide-in; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .anim-pop, .anim-rise, .anim-fade, .anim-sheet { animation: none; }
+}
+
+/* Thin, quiet scrollbars on desktop */
+* { scrollbar-width: thin; scrollbar-color: var(--surface-3) transparent; }

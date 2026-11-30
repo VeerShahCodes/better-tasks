@@ -1,66 +1,105 @@
 import { useState, type ReactNode } from 'react'
-import { byOrder, useStore } from '../lib/store'
+import { addDays, differenceInCalendarDays, format, parseISO, startOfWeek } from 'date-fns'
+import { byDue, byOrder, byPriority, groupColor, useStore } from '../lib/store'
 import { toDateStr, todayStr } from '../lib/dates'
-import type { Task } from '../lib/types'
+import { GROUP_COLORS, type GroupSort, type Task } from '../lib/types'
 import { QuickAdd } from './QuickAdd'
 import { TaskRow } from './TaskRow'
-import { Icon, SortableList } from './ui'
+import { Icon, Menu, ProgressRing, SortableList, type IconName } from './ui'
 
 /** Page layout: scrolling content with the quick-add bar stuck to the bottom. */
-function Page({ header, children, quickAdd }: { header: ReactNode; children: ReactNode; quickAdd: ReactNode }) {
+function Page({ header, children, quickAdd }: { header: ReactNode; children: ReactNode; quickAdd?: ReactNode }) {
   return (
-    <div className="mx-auto flex min-h-full max-w-2xl flex-col px-4 pt-4 md:pt-8">
+    <div className="mx-auto flex min-h-full max-w-2xl flex-col px-4 pt-[max(1.25rem,env(safe-area-inset-top))] md:px-6 md:pt-10">
       {header}
       <div className="flex-1 pb-6">{children}</div>
-      <div className="sticky bottom-0 -mx-4 bg-gradient-to-t from-slate-50 via-slate-50 to-transparent px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-        {quickAdd}
-      </div>
+      {quickAdd && (
+        <div className="sticky bottom-0 -mx-4 bg-gradient-to-t from-bg via-bg to-transparent px-4 pt-6 pb-3 md:-mx-6 md:px-6 md:pb-6">
+          {quickAdd}
+        </div>
+      )}
     </div>
   )
 }
 
-function Empty({ children }: { children: ReactNode }) {
-  return <p className="py-12 text-center text-slate-400">{children}</p>
+function Header({ title, subtitle, right, dot }: { title: string; subtitle?: ReactNode; right?: ReactNode; dot?: string }) {
+  return (
+    <header className="mb-6 flex items-start gap-3">
+      <div className="min-w-0 flex-1">
+        <h1 className="flex items-center gap-2.5 text-[28px] leading-tight font-bold tracking-tight text-ink">
+          {dot && <span className="size-3 shrink-0 rounded-full" style={{ background: dot }} />}
+          <span className="truncate">{title}</span>
+        </h1>
+        {subtitle && <div className="mt-1 text-sm text-ink-3">{subtitle}</div>}
+      </div>
+      {right}
+    </header>
+  )
 }
 
-function Section({ title, tone, children }: { title: string; tone?: string; children: ReactNode }) {
+function Empty({ icon, title, text }: { icon: IconName; title: string; text?: string }) {
   return (
-    <section className="mb-6">
-      <h2 className={`mb-2 text-sm font-semibold ${tone ?? 'text-slate-500'}`}>{title}</h2>
+    <div className="anim-fade flex flex-col items-center py-16 text-center">
+      <div className="mb-3 grid size-14 place-items-center rounded-2xl bg-accent-soft text-accent">
+        <Icon name={icon} className="size-7" />
+      </div>
+      <p className="font-medium text-ink">{title}</p>
+      {text && <p className="mt-1 max-w-xs text-sm text-ink-3">{text}</p>}
+    </div>
+  )
+}
+
+function Section({
+  title,
+  tone,
+  count,
+  action,
+  children,
+}: {
+  title: string
+  tone?: string
+  count?: number
+  action?: ReactNode
+  children: ReactNode
+}) {
+  return (
+    <section className="mb-7">
+      <div className="mb-2 flex items-center gap-2 px-1">
+        <h2 className={`text-[13px] font-semibold ${tone ?? 'text-ink-2'}`}>{title}</h2>
+        {count !== undefined && <span className="text-xs text-ink-3">{count}</span>}
+        <div className="flex-1" />
+        {action}
+      </div>
       <div className="space-y-2">{children}</div>
     </section>
   )
 }
 
-/** Collapsible list of completed tasks. */
-function CompletedList({ tasks, onClear, showGroup }: { tasks: Task[]; onClear?: () => void; showGroup?: boolean }) {
+/** Collapsible list of completed tasks at the bottom of a group. */
+function CompletedList({ tasks, onClear }: { tasks: Task[]; onClear?: () => void }) {
   const [open, setOpen] = useState(false)
   if (!tasks.length) return null
   return (
     <section className="mt-6">
-      <div className="mb-2 flex items-center justify-between">
+      <div className="mb-2 flex items-center justify-between px-1">
         <button
           type="button"
           onClick={() => setOpen(!open)}
-          className="flex items-center gap-1 text-sm font-semibold text-slate-500"
+          className="flex items-center gap-1 text-[13px] font-semibold text-ink-2"
         >
           <Icon name="chevron" className={`size-4 transition-transform ${open ? 'rotate-90' : ''}`} />
-          Completed ({tasks.length})
+          Completed <span className="font-normal text-ink-3">{tasks.length}</span>
         </button>
         {open && onClear && (
-          <button
-            type="button"
-            onClick={() => confirm('Delete all completed tasks in this group?') && onClear()}
-            className="text-sm text-slate-400 hover:text-red-600"
-          >
-            Delete all
+          <button type="button" onClick={onClear} className="text-xs text-ink-3 hover:text-danger">
+            Clear all
           </button>
         )}
       </div>
       {open && (
         <div className="space-y-2">
           {tasks.map((t) => (
-            <TaskRow key={t.id} task={t} showGroup={showGroup} />
+            <TaskRow key={t.id} task={t} />
           ))}
         </div>
       )}
@@ -68,158 +107,357 @@ function CompletedList({ tasks, onClear, showGroup }: { tasks: Task[]; onClear?:
   )
 }
 
-const byDue = (a: Task, b: Task) =>
-  (a.dueDate ?? '').localeCompare(b.dueDate ?? '') || (a.dueTime ?? '99').localeCompare(b.dueTime ?? '99')
+const top = (tasks: Task[]) => tasks.filter((t) => !t.parentId)
+const localDay = (iso: string) => toDateStr(new Date(iso))
 
 // ---------------- Today ----------------
 export function TodayView() {
   const tasks = useStore((s) => s.tasks)
   const groups = useStore((s) => s.groups)
+  const rescheduleOverdue = useStore((s) => s.rescheduleOverdue)
   const today = todayStr()
 
-  const top = tasks.filter((t) => !t.parentId)
-  const active = top.filter((t) => !t.completed && t.dueDate && t.dueDate <= today).sort(byDue)
-  const overdue = active.filter((t) => t.dueDate! < today)
-  const dueToday = active.filter((t) => t.dueDate === today)
-  // completedAt is stored in UTC, so convert it to a local date before comparing.
-  const doneToday = top.filter((t) => t.completed && t.completedAt && toDateStr(new Date(t.completedAt)) === today)
+  const all = top(tasks)
+  const active = all.filter((t) => !t.completed && t.dueDate && t.dueDate <= today)
+  const overdue = active.filter((t) => t.dueDate! < today).sort(byDue)
+  const dueToday = active.filter((t) => t.dueDate === today).sort(byPriority)
+  const doneToday = all
+    .filter((t) => t.completed && t.completedAt && localDay(t.completedAt) === today)
+    .sort((a, b) => b.completedAt!.localeCompare(a.completedAt!))
+  const total = active.length + doneToday.length
+  const pct = total ? Math.round((100 * doneToday.length) / total) : 0
   const firstGroup = [...groups].sort(byOrder)[0]
+
+  const hour = new Date().getHours()
+  const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'
 
   return (
     <Page
       header={
-        <header className="mb-5">
-          <h1 className="text-2xl font-bold">Today</h1>
-          <p className="text-sm text-slate-500">
-            {new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}
-          </p>
-        </header>
+        <Header
+          title="Today"
+          subtitle={`${greeting} · ${new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}`}
+          right={
+            total > 0 && (
+              <div className="flex items-center gap-3 rounded-2xl border border-line bg-surface py-2 pr-4 pl-2 shadow-card">
+                <div className="relative">
+                  <ProgressRing value={pct} size={46} />
+                  <span className="absolute inset-0 grid place-items-center text-[10px] font-semibold tracking-tight text-ink">
+                    {pct}%
+                  </span>
+                </div>
+                <div className="text-sm leading-tight">
+                  <div className="font-semibold text-ink">
+                    {doneToday.length} of {total}
+                  </div>
+                  <div className="text-xs text-ink-3">done today</div>
+                </div>
+              </div>
+            )
+          }
+        />
       }
-      quickAdd={
-        firstGroup ? (
-          <QuickAdd key="today" groupId={firstGroup.id} defaultDue={today} />
-        ) : (
-          <p className="text-center text-sm text-slate-500">Create a group first to add tasks.</p>
-        )
-      }
+      quickAdd={firstGroup && <QuickAdd key="today" groupId={firstGroup.id} defaultDue={today} pickGroup />}
     >
       {overdue.length > 0 && (
-        <Section title="Overdue" tone="text-red-600">
+        <Section
+          title="Overdue"
+          tone="text-danger"
+          count={overdue.length}
+          action={
+            <button
+              type="button"
+              onClick={rescheduleOverdue}
+              className="rounded-lg px-2 py-1 text-xs font-medium text-accent-text hover:bg-accent-soft"
+            >
+              Move all to today
+            </button>
+          }
+        >
           {overdue.map((t) => (
             <TaskRow key={t.id} task={t} showGroup />
           ))}
         </Section>
       )}
       {dueToday.length > 0 && (
-        <Section title="Due today">
+        <Section title="Due today" count={dueToday.length}>
           {dueToday.map((t) => (
+            <TaskRow key={t.id} task={t} showGroup showDate={!!t.dueTime} />
+          ))}
+        </Section>
+      )}
+      {!active.length && (
+        <Empty
+          icon="sparkle"
+          title={doneToday.length ? 'All done for today!' : 'Nothing due today'}
+          text={doneToday.length ? 'Nice work. Enjoy the rest of your day.' : 'Add something below, or plan ahead in Upcoming.'}
+        />
+      )}
+      {doneToday.length > 0 && (
+        <Section title="Done today" count={doneToday.length}>
+          {doneToday.map((t) => (
             <TaskRow key={t.id} task={t} showGroup />
           ))}
         </Section>
       )}
-      {!active.length && <Empty>Nothing due today. Enjoy! 🎉</Empty>}
-      <CompletedList tasks={doneToday} showGroup />
+    </Page>
+  )
+}
+
+// ---------------- Upcoming ----------------
+export function UpcomingView() {
+  const tasks = useStore((s) => s.tasks)
+  const groups = useStore((s) => s.groups)
+  const today = todayStr()
+  const firstGroup = [...groups].sort(byOrder)[0]
+
+  const future = top(tasks)
+    .filter((t) => !t.completed && t.dueDate && t.dueDate > today)
+    .sort(byDue)
+  const soonEnd = toDateStr(addDays(new Date(), 14))
+  const days = new Map<string, Task[]>()
+  for (const t of future.filter((t) => t.dueDate! <= soonEnd)) {
+    days.set(t.dueDate!, [...(days.get(t.dueDate!) ?? []), t])
+  }
+  const later = future.filter((t) => t.dueDate! > soonEnd)
+  const tomorrow = toDateStr(addDays(new Date(), 1))
+
+  const label = (date: string) => {
+    const d = parseISO(date)
+    const diff = differenceInCalendarDays(d, new Date())
+    const nice = format(d, 'EEE, MMM d')
+    if (diff === 1) return `Tomorrow · ${nice}`
+    if (diff < 7) return `${format(d, 'EEEE')} · ${format(d, 'MMM d')}`
+    const nextWeekStart = startOfWeek(addDays(new Date(), 7), { weekStartsOn: 1 })
+    return d >= nextWeekStart ? nice : `${format(d, 'EEEE')} · ${format(d, 'MMM d')}`
+  }
+
+  return (
+    <Page
+      header={<Header title="Upcoming" subtitle="Everything that's due after today" />}
+      quickAdd={firstGroup && <QuickAdd key="upcoming" groupId={firstGroup.id} defaultDue={tomorrow} pickGroup />}
+    >
+      {!future.length && <Empty icon="upcoming" title="Nothing coming up" text="Tasks with a future due date show up here." />}
+      {[...days.entries()].map(([date, list]) => (
+        <Section key={date} title={label(date)} count={list.length}>
+          {list.map((t) => (
+            <TaskRow key={t.id} task={t} showGroup showDate={!!t.dueTime} />
+          ))}
+        </Section>
+      ))}
+      {later.length > 0 && (
+        <Section title="Later" count={later.length}>
+          {later.map((t) => (
+            <TaskRow key={t.id} task={t} showGroup />
+          ))}
+        </Section>
+      )}
+    </Page>
+  )
+}
+
+// ---------------- Completed ----------------
+export function CompletedView() {
+  const tasks = useStore((s) => s.tasks)
+  const groups = useStore((s) => s.groups)
+  const deleteCompleted = useStore((s) => s.deleteCompleted)
+  const [groupFilter, setGroupFilter] = useState<string | null>(null)
+  const [limit, setLimit] = useState(60)
+
+  const done = top(tasks)
+    .filter((t) => t.completed && (!groupFilter || t.groupId === groupFilter))
+    .sort((a, b) => (b.completedAt ?? '').localeCompare(a.completedAt ?? ''))
+  const today = todayStr()
+  const yesterday = toDateStr(addDays(new Date(), -1))
+  const weekAgo = toDateStr(addDays(new Date(), -7))
+  const bucket = (t: Task) => {
+    const d = t.completedAt ? localDay(t.completedAt) : ''
+    return d === today ? 'Today' : d === yesterday ? 'Yesterday' : d > weekAgo ? 'Earlier this week' : 'Older'
+  }
+  const shown = done.slice(0, limit)
+  const sections = new Map<string, Task[]>()
+  for (const t of shown) sections.set(bucket(t), [...(sections.get(bucket(t)) ?? []), t])
+  const sorted = [...groups].sort(byOrder)
+
+  return (
+    <Page
+      header={
+        <Header
+          title="Completed"
+          subtitle={`${done.length} finished task${done.length === 1 ? '' : 's'} · tap a circle to bring one back`}
+          right={
+            done.length > 0 && (
+              <Menu
+                label="Completed options"
+                trigger={<Icon name="more" />}
+                items={[
+                  {
+                    label: groupFilter ? 'Clear completed in this group' : 'Clear all completed',
+                    icon: 'trash',
+                    danger: true,
+                    onClick: () => deleteCompleted(groupFilter ?? undefined),
+                  },
+                ]}
+              />
+            )
+          }
+        />
+      }
+    >
+      <div className="-mx-1 mb-5 flex gap-1.5 overflow-x-auto px-1 pb-1">
+        {[{ id: null, name: 'All' }, ...sorted].map((g) => (
+          <button
+            key={g.id ?? 'all'}
+            type="button"
+            onClick={() => setGroupFilter(g.id)}
+            className={`flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm transition-colors ${
+              groupFilter === g.id
+                ? 'border-accent bg-accent-soft font-medium text-accent-text'
+                : 'border-line bg-surface text-ink-2 hover:bg-surface-2'
+            }`}
+          >
+            {g.id && (
+              <span className="size-2 rounded-full" style={{ background: groupColor(groups.find((x) => x.id === g.id)) }} />
+            )}
+            {g.name}
+          </button>
+        ))}
+      </div>
+
+      {!done.length && <Empty icon="done" title="No completed tasks yet" text="Tasks you finish show up here, newest first." />}
+      {[...sections.entries()].map(([name, list]) => (
+        <Section key={name} title={name} count={list.length}>
+          {list.map((t) => (
+            <TaskRow key={t.id} task={t} showGroup={!groupFilter} />
+          ))}
+        </Section>
+      ))}
+      {done.length > limit && (
+        <button
+          type="button"
+          onClick={() => setLimit(limit + 100)}
+          className="w-full rounded-xl border border-line bg-surface py-2.5 text-sm text-ink-2 hover:bg-surface-2"
+        >
+          Show more ({done.length - limit} left)
+        </button>
+      )}
     </Page>
   )
 }
 
 // ---------------- One group ----------------
 export function GroupView({ groupId }: { groupId: string }) {
-  const group = useStore((s) => s.groups.find((g) => g.id === groupId))
+  const groups = useStore((s) => s.groups)
   const tasks = useStore((s) => s.tasks)
   const reorderTasks = useStore((s) => s.reorderTasks)
   const deleteCompleted = useStore((s) => s.deleteCompleted)
+  const gIndex = groups.findIndex((g) => g.id === groupId)
+  const group = groups[gIndex]
   if (!group) return null
 
-  const top = tasks.filter((t) => t.groupId === groupId && !t.parentId)
-  const open = top.filter((t) => !t.completed).sort(byOrder)
-  const done = top.filter((t) => t.completed).sort((a, b) => (b.completedAt ?? '').localeCompare(a.completedAt ?? ''))
+  const sort = group.sort ?? 'manual'
+  const mine = top(tasks).filter((t) => t.groupId === groupId)
+  const open = mine
+    .filter((t) => !t.completed)
+    .sort(sort === 'due' ? byDue : sort === 'priority' ? byPriority : byOrder)
+  const done = mine.filter((t) => t.completed).sort((a, b) => (b.completedAt ?? '').localeCompare(a.completedAt ?? ''))
 
   return (
-    <Page
-      header={<GroupHeader groupId={groupId} />}
-      quickAdd={<QuickAdd key={groupId} groupId={groupId} />}
-    >
+    <Page header={<GroupHeader groupId={groupId} count={open.length} />} quickAdd={<QuickAdd key={groupId} groupId={groupId} />}>
       {open.length ? (
         <div className="space-y-2">
-          <SortableList items={open} onReorder={reorderTasks}>
+          <SortableList items={open} onReorder={reorderTasks} disabled={sort !== 'manual'}>
             {(t, handle) => <TaskRow task={t} handle={handle} />}
           </SortableList>
         </div>
       ) : (
-        <Empty>No tasks yet. Add one below.</Empty>
+        <Empty
+          icon="list"
+          title={done.length ? 'All tasks done' : 'No tasks yet'}
+          text={done.length ? 'Finished tasks are below.' : 'Add one below. Tip: type “fri 3pm” or “every monday” to set a date.'}
+        />
       )}
       <CompletedList tasks={done} onClear={() => deleteCompleted(groupId)} />
     </Page>
   )
 }
 
-function GroupHeader({ groupId }: { groupId: string }) {
-  const group = useStore((s) => s.groups.find((g) => g.id === groupId))!
-  const renameGroup = useStore((s) => s.renameGroup)
+const SORT_LABELS: Record<GroupSort, string> = { manual: 'My order', due: 'Due date', priority: 'Priority' }
+
+function GroupHeader({ groupId, count }: { groupId: string; count: number }) {
+  const groups = useStore((s) => s.groups)
+  const updateGroup = useStore((s) => s.updateGroup)
   const deleteGroup = useStore((s) => s.deleteGroup)
   const [editing, setEditing] = useState(false)
-  const [menu, setMenu] = useState(false)
+  const [picking, setPicking] = useState(false)
+  const gIndex = groups.findIndex((g) => g.id === groupId)
+  const group = groups[gIndex]
+  const color = groupColor(group, gIndex)
+  const sort = group.sort ?? 'manual'
 
-  return (
-    <header className="mb-5 flex items-center gap-2">
-      {editing ? (
+  if (editing) {
+    return (
+      <header className="mb-6">
         <input
           autoFocus
           defaultValue={group.name}
           onBlur={(e) => {
-            if (e.target.value.trim()) renameGroup(groupId, e.target.value.trim())
+            if (e.target.value.trim()) updateGroup(groupId, { name: e.target.value.trim() })
             setEditing(false)
           }}
           onKeyDown={(e) => {
             if (e.key === 'Enter') e.currentTarget.blur()
             if (e.key === 'Escape') setEditing(false)
           }}
-          className="min-w-0 flex-1 rounded-lg bg-white px-2 py-1 text-2xl font-bold ring-2 ring-blue-500 outline-none"
+          className="w-full rounded-xl border border-accent bg-surface px-3 py-1.5 text-[26px] font-bold text-ink outline-none"
         />
-      ) : (
-        <h1 className="min-w-0 flex-1 truncate text-2xl font-bold" onDoubleClick={() => setEditing(true)}>
-          {group.name}
-        </h1>
-      )}
+      </header>
+    )
+  }
 
-      <div className="relative">
-        <button
-          type="button"
-          onClick={() => setMenu(!menu)}
-          className="grid size-9 place-items-center rounded-lg text-slate-500 hover:bg-slate-200"
-          aria-label="Group options"
-        >
-          <Icon name="more" />
-        </button>
-        {menu && (
-          <>
-            <div className="fixed inset-0 z-10" onClick={() => setMenu(false)} />
-            <div className="absolute right-0 z-20 mt-1 w-44 overflow-hidden rounded-xl bg-white py-1 shadow-lg ring-1 ring-slate-200">
-              <button
-                type="button"
-                className="block w-full px-4 py-2 text-left hover:bg-slate-100"
-                onClick={() => {
-                  setMenu(false)
-                  setEditing(true)
-                }}
-              >
-                Rename
-              </button>
-              <button
-                type="button"
-                className="block w-full px-4 py-2 text-left text-red-600 hover:bg-red-50"
-                onClick={() => {
-                  setMenu(false)
-                  if (confirm(`Delete "${group.name}" and all its tasks?`)) deleteGroup(groupId)
-                }}
-              >
-                Delete group
-              </button>
-            </div>
-          </>
-        )}
-      </div>
-    </header>
+  return (
+    <>
+      <Header
+        title={group.name}
+        dot={color}
+        subtitle={`${count} open task${count === 1 ? '' : 's'}${sort !== 'manual' ? ` · sorted by ${SORT_LABELS[sort].toLowerCase()}` : ''}`}
+        right={
+          <Menu
+            label="Group options"
+            trigger={<Icon name="more" />}
+            items={[
+              { label: 'Rename', icon: 'edit', onClick: () => setEditing(true) },
+              { label: 'Change color', icon: 'palette', onClick: () => setPicking(true) },
+              { heading: 'Sort by' },
+              ...(['manual', 'due', 'priority'] as GroupSort[]).map((s) => ({
+                label: SORT_LABELS[s],
+                icon: 'sort' as const,
+                hint: s === sort ? '✓' : undefined,
+                onClick: () => updateGroup(groupId, { sort: s }),
+              })),
+              'divider',
+              { label: 'Delete group', icon: 'trash', danger: true, onClick: () => deleteGroup(groupId) },
+            ]}
+          />
+        }
+      />
+      {picking && (
+        <div className="anim-fade -mt-3 mb-6 flex flex-wrap gap-2 rounded-xl border border-line bg-surface p-3">
+          {GROUP_COLORS.map((c) => (
+            <button
+              key={c}
+              type="button"
+              onClick={() => {
+                updateGroup(groupId, { color: c })
+                setPicking(false)
+              }}
+              className={`size-8 rounded-full transition-transform hover:scale-110 ${c === color ? 'ring-2 ring-ink ring-offset-2 ring-offset-surface' : ''}`}
+              style={{ background: c }}
+              aria-label={`Color ${c}`}
+            />
+          ))}
+        </div>
+      )}
+    </>
   )
 }

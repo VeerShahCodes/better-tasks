@@ -25,10 +25,10 @@ const LABELS = {
 }
 const DOTS = {
   'signed-out': '',
-  syncing: 'bg-amber-400',
-  synced: 'bg-emerald-500',
-  offline: 'bg-slate-400',
-  error: 'bg-red-500',
+  syncing: 'bg-warn',
+  synced: 'bg-success',
+  offline: 'bg-ink-3',
+  error: 'bg-danger',
 }
 
 export function AccountPanel() {
@@ -41,7 +41,7 @@ export function AccountPanel() {
         <button
           type="button"
           onClick={() => setDialog(true)}
-          className="mb-3 w-full rounded-lg bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700"
+          className="w-full rounded-xl bg-accent px-3 py-2 text-sm font-medium text-accent-ink hover:opacity-90"
         >
           Sign in to sync devices
         </button>
@@ -81,14 +81,14 @@ function CalendarPanel() {
   }
 
   if (status === undefined) return null
-  const link = 'text-xs text-slate-400 hover:text-slate-600 disabled:opacity-50'
+  const link = 'text-xs text-ink-3 hover:text-ink-2 disabled:opacity-50'
 
   return (
-    <div className="mb-2 rounded-lg bg-slate-50 px-3 py-2 text-sm">
-      <div className="flex items-center gap-2 text-slate-700">
-        <Icon name="calendar" className="size-4 shrink-0 text-slate-500" />
+    <div className="rounded-xl border border-line bg-surface px-3 py-2 text-sm">
+      <div className="flex items-center gap-2 text-ink">
+        <Icon name="calendar" className="size-4 shrink-0 text-ink-3" />
         <span className="flex-1">Google Calendar</span>
-        {status === 'connected' && <span className="text-xs text-emerald-600">On</span>}
+        {status === 'connected' && <span className="text-xs text-success">On</span>}
       </div>
       {status === 'connected' ? (
         <div className="mt-1 flex gap-3">
@@ -123,13 +123,13 @@ function CalendarPanel() {
       ) : (
         <>
           {status === 'needs_reconnect' && (
-            <p className="mt-1 text-xs text-red-600">Google access expired. Reconnect to keep syncing.</p>
+            <p className="mt-1 text-xs text-danger">Google access expired. Reconnect to keep syncing.</p>
           )}
           <button
             type="button"
             disabled={busy}
             onClick={() => run(connectCalendar)}
-            className="mt-1.5 w-full rounded-md bg-white px-2 py-1.5 text-xs font-medium text-blue-700 ring-1 ring-slate-200 hover:bg-blue-50 disabled:opacity-50"
+            className="mt-1.5 w-full rounded-md bg-surface px-2 py-1.5 text-xs font-medium text-accent-text ring-1 ring-line hover:bg-accent-soft disabled:opacity-50"
           >
             {busy ? 'Opening Google…' : status === 'needs_reconnect' ? 'Reconnect' : 'Connect'}
           </button>
@@ -141,19 +141,19 @@ function CalendarPanel() {
 
 function SyncStatus({ status, email, error }: { status: keyof typeof LABELS; email: string | null; error: string | null }) {
   return (
-    <div className="mb-3 rounded-lg bg-slate-50 px-3 py-2 text-sm">
+    <div className="rounded-xl border border-line bg-surface px-3 py-2 text-sm">
       <button
         type="button"
         onClick={() => sync()}
         title={error ?? 'Sync now'}
-        className="flex w-full items-center gap-2 text-left text-slate-700"
+        className="flex w-full items-center gap-2 text-left text-ink"
       >
         <span className={`size-2 shrink-0 rounded-full ${DOTS[status]}`} />
         {LABELS[status]}
       </button>
-      <div className="mt-1 flex items-center gap-2 text-xs text-slate-400">
+      <div className="mt-1 flex items-center gap-2 text-xs text-ink-3">
         <span className="min-w-0 flex-1 truncate">{email}</span>
-        <button type="button" onClick={() => signOut()} className="shrink-0 hover:text-slate-600">
+        <button type="button" onClick={() => signOut()} className="shrink-0 hover:text-ink-2">
           Sign out
         </button>
       </div>
@@ -191,18 +191,18 @@ function SignInDialog({ onClose }: { onClose: () => void }) {
   }
 
   const field =
-    'w-full rounded-lg bg-slate-100 px-3 py-2.5 outline-none focus:bg-white focus:ring-2 focus:ring-blue-500'
+    'w-full rounded-xl border border-transparent bg-surface-2 px-3 py-2.5 text-ink outline-none focus:border-accent focus:bg-surface focus:ring-2 focus:ring-accent'
 
   return (
     <div className="fixed inset-0 z-50 grid place-items-center p-4">
-      <div className="absolute inset-0 bg-slate-900/30" onClick={onClose} />
-      <div className="relative w-full max-w-sm rounded-2xl bg-white p-5 shadow-2xl">
+      <div className="absolute inset-0 bg-overlay" onClick={onClose} />
+      <div className="anim-rise relative w-full max-w-sm rounded-2xl border border-line bg-surface p-5 shadow-pop">
         <div className="mb-4 flex items-center justify-between">
           <h2 className="text-lg font-semibold">{mode === 'in' ? 'Sign in to sync' : 'Create your account'}</h2>
           <button
             type="button"
             onClick={onClose}
-            className="grid size-8 place-items-center rounded-lg text-slate-500 hover:bg-slate-100"
+            className="grid size-8 place-items-center rounded-lg text-ink-3 hover:bg-surface-2"
             aria-label="Close"
           >
             <Icon name="x" />
@@ -210,7 +210,7 @@ function SignInDialog({ onClose }: { onClose: () => void }) {
         </div>
 
         {checkEmail && (
-          <p className="mb-3 rounded-lg bg-blue-50 p-3 text-sm text-blue-800">
+          <p className="mb-3 rounded-lg bg-accent-soft p-3 text-sm text-accent-text">
             Check your email and click the confirmation link. Then sign in here.
           </p>
         )}
@@ -236,10 +236,10 @@ function SignInDialog({ onClose }: { onClose: () => void }) {
             onChange={(e) => setPassword(e.target.value)}
             className={field}
           />
-          {error && <p className="text-sm text-red-600">{error}</p>}
+          {error && <p className="text-sm text-danger">{error}</p>}
           <button
             disabled={busy}
-            className="w-full rounded-lg bg-blue-600 py-2.5 font-medium text-white disabled:opacity-50"
+            className="w-full rounded-lg bg-accent py-2.5 font-medium text-accent-ink disabled:opacity-50"
           >
             {busy ? 'Please wait…' : mode === 'in' ? 'Sign in' : 'Create account'}
           </button>
@@ -251,7 +251,7 @@ function SignInDialog({ onClose }: { onClose: () => void }) {
             setMode(mode === 'in' ? 'up' : 'in')
             setError('')
           }}
-          className="mt-3 w-full text-sm text-slate-500 hover:text-slate-700"
+          className="mt-3 w-full text-sm text-ink-3 hover:text-ink"
         >
           {mode === 'in' ? 'First time? Create an account' : 'Already have an account? Sign in'}
         </button>

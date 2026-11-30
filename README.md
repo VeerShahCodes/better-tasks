@@ -6,6 +6,18 @@ A personal task app (PWA) with groups, progress bars, due dates, recurring tasks
 - Sync: Supabase project `better-tasks` (organization "Personal"). Sign in from the sidebar to sync devices.
 - Google Calendar: tasks with due dates are copied to a "Better Tasks" calendar (sidebar → Google Calendar).
 
+## Features
+
+- **Views:** Today (overdue + due today, with a "done today" ring and "Move all to today"), Upcoming (next 14 days by day, then later), Completed (newest first, filter by group, tap a circle to bring a task back), and each group.
+- **Quick add in plain English:** `call mom fri 3pm`, `pay rent every month !1`, `#deadlines report dec 4`, `standup every weekday 9am`, `in 3 days`, `tonight`. Chips under the bar show what was understood; "Keep as text" turns it off for that task.
+- **Priorities** (high / medium / low) shown as a coloured circle; groups can be sorted by your order, due date or priority.
+- **Undo** for completing, deleting, clearing and rescheduling (button in the message, or Ctrl+Z).
+- **Search** everything with Ctrl+K or `/`.
+- **Keyboard shortcuts:** `N` new task, `1` `2` `3` switch views, `?` shows them all.
+- **Phone:** bottom tab bar, swipe a task right to complete, left to delete; badge with today's count on the home-screen icon (where supported).
+- **Per-task menu (⋯):** reschedule to today / tomorrow / next week, set priority, duplicate, delete.
+- **Group colours**, light / dark / match-device theme, subtasks with automatic progress, repeating tasks.
+
 ## Run it on your computer
 
 You need [Node.js](https://nodejs.org) (the LTS version is fine). In a terminal, in this folder:
@@ -34,7 +46,10 @@ To try it on your phone over your home Wi‑Fi, run `npm run dev -- --host` and 
 | `supabase/calendar.sql` | Calendar setup: Google connection table and the trigger that calls the calendar function. Already applied. |
 | `supabase/functions/calendar/index.ts` | The server-side "calendar" function (runs on Supabase). Copy of what's deployed. |
 | `src/lib/dates.ts` | Due-date labels and the "what's the next date?" logic for repeating tasks |
-| `src/components/Views.tsx` | Today view and group view |
+| `src/components/Views.tsx` | Today, Upcoming, Completed and group views |
+| `src/lib/parse.ts` | Reads dates, times, repeats, priority and #group out of what you type in the add bar |
+| `src/components/Search.tsx` | Search pop-up and the shortcuts / tips list |
+| `src/index.css` | Colours for light and dark mode, and the small animations |
 | `src/components/TaskRow.tsx` | One task in the list |
 | `src/components/TaskEditor.tsx` | The panel that opens when you tap a task |
 | `src/components/Sidebar.tsx` | Groups list, plus export/import backup |

@@ -157,17 +157,21 @@ async function pull() {
 
 let running = false
 let again = false
+let runningSince = 0
 export async function sync() {
   if (!session) return
-  if (running) {
+  // If a sync has hung (e.g. a dropped connection), let a new one start after 20s.
+  if (running && Date.now() - runningSince < 20_000) {
     again = true
     return
   }
   running = true
+  runningSince = Date.now()
+  // Only show "Syncing…" if it takes a moment, so quick syncs don't flicker.
+  const slow = setTimeout(() => setStatus('syncing'), 600)
   try {
     do {
       again = false
-      setStatus('syncing')
       await push()
       await pull()
     } while (again)
@@ -176,6 +180,7 @@ export async function sync() {
     console.error('Sync failed', e)
     setStatus(navigator.onLine ? 'error' : 'offline', e instanceof Error ? e.message : String(e))
   } finally {
+    clearTimeout(slow)
     running = false
   }
 }

@@ -1,12 +1,13 @@
 // The panel that opens when you tap a task. Changes save instantly.
 import { useEffect, useState, type ReactNode } from 'react'
-import { byOrder, effectiveProgress, subtasksOf, useStore } from '../lib/store'
-import { WEEKDAY_LETTERS, describeRecurrence, todayStr } from '../lib/dates'
-import type { Freq, Recurrence, Task } from '../lib/types'
+import { addDays, nextMonday } from 'date-fns'
+import { byOrder, effectiveProgress, groupColor, subtasksOf, useStore } from '../lib/store'
+import { WEEKDAY_LETTERS, describeRecurrence, formatDue, toDateStr, todayStr } from '../lib/dates'
+import { PRIORITY_COLORS, PRIORITY_LABELS, type Freq, type Priority, type Recurrence, type Task } from '../lib/types'
 import { Checkbox, Icon, ProgressBar } from './ui'
 
 const input =
-  'w-full rounded-lg bg-slate-100 px-3 py-2 outline-none focus:bg-white focus:ring-2 focus:ring-blue-500'
+  'w-full rounded-xl border border-transparent bg-surface-2 px-3 py-2 text-ink outline-none placeholder:text-ink-3 focus:border-accent focus:bg-surface'
 
 export function TaskEditor() {
   const id = useStore((s) => s.editingId)
@@ -23,21 +24,39 @@ export function TaskEditor() {
   if (!task) return null
   return (
     <div className="fixed inset-0 z-50">
-      <div className="absolute inset-0 bg-slate-900/30" onClick={close} />
+      <div className="anim-fade absolute inset-0 bg-overlay" onClick={close} />
       {/* Bottom sheet on phones, side panel on bigger screens */}
-      <div className="absolute inset-x-0 bottom-0 flex max-h-[92dvh] flex-col rounded-t-2xl bg-white shadow-2xl md:inset-y-0 md:right-0 md:left-auto md:max-h-none md:w-[440px] md:rounded-none">
+      <div className="anim-sheet absolute inset-x-0 bottom-0 flex max-h-[92dvh] flex-col rounded-t-3xl border-t border-line bg-surface shadow-pop md:inset-y-0 md:right-0 md:left-auto md:max-h-none md:w-[460px] md:rounded-none md:border-t-0 md:border-l">
+        <div className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-surface-3 md:hidden" />
         <EditorBody key={task.id} task={task} onClose={close} />
       </div>
     </div>
   )
 }
 
-function Field({ label, children }: { label: string; children: ReactNode }) {
+function Field({ label, icon, children }: { label: string; icon?: Parameters<typeof Icon>[0]['name']; children: ReactNode }) {
   return (
     <div>
-      <div className="mb-1.5 text-xs font-semibold tracking-wide text-slate-400 uppercase">{label}</div>
+      <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold tracking-wide text-ink-3 uppercase">
+        {icon && <Icon name={icon} className="size-3.5" />}
+        {label}
+      </div>
       {children}
     </div>
+  )
+}
+
+function Chip({ active, onClick, children }: { active?: boolean; onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`rounded-full border px-3 py-1.5 text-sm transition-colors ${
+        active ? 'border-accent bg-accent-soft font-medium text-accent-text' : 'border-line text-ink-2 hover:bg-surface-2'
+      }`}
+    >
+      {children}
+    </button>
   )
 }
 
@@ -46,73 +65,121 @@ function EditorBody({ task, onClose }: { task: Task; onClose: () => void }) {
   const groups = useStore((s) => s.groups)
   const updateTask = useStore((s) => s.updateTask)
   const deleteTask = useStore((s) => s.deleteTask)
+  const duplicateTask = useStore((s) => s.duplicateTask)
   const toggleComplete = useStore((s) => s.toggleComplete)
+  const openTask = useStore((s) => s.openTask)
   const update = (patch: Partial<Task>) => updateTask(task.id, patch)
 
   const subs = subtasksOf(tasks, task.id)
   const progress = effectiveProgress(task, tasks)
   const usingAuto = task.autoProgress && subs.length > 0
+  const sortedGroups = [...groups].sort(byOrder)
+  const group = groups.find((g) => g.id === task.groupId)
+  const priority = (task.priority ?? 0) as Priority
+
+  const today = todayStr()
+  const tomorrow = toDateStr(addDays(new Date(), 1))
+  const monday = toDateStr(nextMonday(new Date()))
+  const setDate = (d: string | null) => update({ dueDate: d, ...(d ? {} : { dueTime: null, recurrence: null }) })
 
   return (
     <>
-      <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
-        <select
-          value={task.groupId}
-          onChange={(e) => {
-            // Move the task and its subtasks to another group.
-            const groupId = e.target.value
-            update({ groupId })
-            subs.forEach((s) => updateTask(s.id, { groupId }))
+      <div className="flex items-center gap-2 px-4 pt-3 pb-2 md:pt-4">
+        <label className="relative flex items-center gap-2 rounded-full bg-surface-2 py-1.5 pr-3 pl-2.5 text-sm font-medium text-ink-2 hover:bg-surface-3">
+          <span className="size-2.5 rounded-full" style={{ background: groupColor(group) }} />
+          {group?.name}
+          <Icon name="down" className="size-3.5" />
+          <select
+            value={task.groupId}
+            onChange={(e) => {
+              // Move the task and its subtasks to another group.
+              const groupId = e.target.value
+              update({ groupId })
+              subs.forEach((s) => updateTask(s.id, { groupId }))
+            }}
+            className="absolute inset-0 cursor-pointer opacity-0"
+            aria-label="Group"
+          >
+            {sortedGroups.map((g) => (
+              <option key={g.id} value={g.id}>
+                {g.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div className="flex-1" />
+        <button
+          type="button"
+          onClick={() => {
+            const copy = duplicateTask(task.id)
+            if (copy) openTask(copy)
           }}
-          className="rounded-lg bg-slate-100 px-2 py-1.5 text-sm font-medium text-slate-700 outline-none"
-          aria-label="Group"
+          className="grid size-9 place-items-center rounded-lg text-ink-3 hover:bg-surface-2 hover:text-ink"
+          aria-label="Duplicate"
+          title="Duplicate"
         >
-          {[...groups].sort(byOrder).map((g) => (
-            <option key={g.id} value={g.id}>
-              {g.name}
-            </option>
-          ))}
-        </select>
+          <Icon name="copy" className="size-[18px]" />
+        </button>
+        <button
+          type="button"
+          onClick={() => deleteTask(task.id)}
+          className="grid size-9 place-items-center rounded-lg text-ink-3 hover:bg-danger-soft hover:text-danger"
+          aria-label="Delete"
+          title="Delete"
+        >
+          <Icon name="trash" className="size-[18px]" />
+        </button>
         <button
           type="button"
           onClick={onClose}
-          className="grid size-9 place-items-center rounded-lg text-slate-500 hover:bg-slate-100"
+          className="grid size-9 place-items-center rounded-lg text-ink-3 hover:bg-surface-2 hover:text-ink"
           aria-label="Close"
         >
           <Icon name="x" />
         </button>
       </div>
 
-      <div className="flex-1 space-y-5 overflow-y-auto px-4 py-4">
+      <div className="flex-1 space-y-6 overflow-y-auto px-5 pt-2 pb-6">
         <div className="flex items-start gap-3">
-          <div className="pt-2">
-            <Checkbox checked={task.completed} onChange={() => toggleComplete(task.id)} />
+          <div className="pt-1.5">
+            <Checkbox checked={task.completed} onChange={() => toggleComplete(task.id)} priority={priority} />
           </div>
           <textarea
             value={task.title}
             onChange={(e) => update({ title: e.target.value.replace(/\n/g, ' ') })}
+            onKeyDown={(e) => e.key === 'Enter' && e.preventDefault()}
             placeholder="Task title"
             rows={1}
-            className="field-sizing-content min-h-10 flex-1 resize-none bg-transparent py-1 text-xl font-semibold outline-none"
+            className="field-sizing-content min-h-9 flex-1 resize-none bg-transparent text-xl leading-snug font-semibold text-ink outline-none placeholder:text-ink-3"
           />
         </div>
 
-        <Field label="Notes">
-          <textarea
-            value={task.notes}
-            onChange={(e) => update({ notes: e.target.value })}
-            placeholder="Add notes"
-            rows={3}
-            className={`${input} field-sizing-content min-h-20 resize-none`}
-          />
-        </Field>
+        <textarea
+          value={task.notes}
+          onChange={(e) => update({ notes: e.target.value })}
+          placeholder="Add notes…"
+          rows={2}
+          className={`${input} field-sizing-content min-h-16 resize-none`}
+        />
 
-        <Field label="Due">
+        <Field label="Due" icon="calendar">
+          <div className="mb-2.5 flex flex-wrap gap-1.5">
+            <Chip active={task.dueDate === today} onClick={() => setDate(today)}>
+              Today
+            </Chip>
+            <Chip active={task.dueDate === tomorrow} onClick={() => setDate(tomorrow)}>
+              Tomorrow
+            </Chip>
+            <Chip active={task.dueDate === monday} onClick={() => setDate(monday)}>
+              Next Monday
+            </Chip>
+            {task.dueDate && <Chip onClick={() => setDate(null)}>No date</Chip>}
+          </div>
           <div className="flex gap-2">
             <input
               type="date"
               value={task.dueDate ?? ''}
-              onChange={(e) => update({ dueDate: e.target.value || null, ...(e.target.value ? {} : { dueTime: null }) })}
+              onChange={(e) => setDate(e.target.value || null)}
               className={`${input} flex-1`}
             />
             <input
@@ -124,19 +191,38 @@ function EditorBody({ task, onClose }: { task: Task; onClose: () => void }) {
             />
           </div>
           {task.dueDate && (
-            <button
-              type="button"
-              onClick={() => update({ dueDate: null, dueTime: null, recurrence: null })}
-              className="mt-1.5 text-sm text-slate-400 hover:text-slate-600"
-            >
-              Clear date
-            </button>
+            <p className="mt-1.5 text-sm text-ink-3">
+              {formatDue(task.dueDate, task.dueTime).label}
+              {task.dueTime && (
+                <button type="button" onClick={() => update({ dueTime: null })} className="ml-2 hover:text-ink-2">
+                  · remove time
+                </button>
+              )}
+            </p>
           )}
+        </Field>
+
+        <Field label="Priority" icon="flag">
+          <div className="grid grid-cols-4 gap-1.5 rounded-xl bg-surface-2 p-1">
+            {([0, 1, 2, 3] as Priority[]).map((p) => (
+              <button
+                key={p}
+                type="button"
+                onClick={() => update({ priority: p })}
+                className={`flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-sm transition-colors ${
+                  priority === p ? 'bg-surface font-medium text-ink shadow-card' : 'text-ink-2 hover:text-ink'
+                }`}
+              >
+                {p > 0 && <span className="size-2 rounded-full" style={{ background: PRIORITY_COLORS[p] }} />}
+                {PRIORITY_LABELS[p]}
+              </button>
+            ))}
+          </div>
         </Field>
 
         <RepeatField task={task} update={update} />
 
-        <Field label="Progress">
+        <Field label="Progress" icon="sparkle">
           <div className="flex items-center gap-3">
             <input
               type="range"
@@ -146,19 +232,19 @@ function EditorBody({ task, onClose }: { task: Task; onClose: () => void }) {
               value={progress}
               disabled={usingAuto || task.completed}
               onChange={(e) => update({ progress: Number(e.target.value) })}
-              className="flex-1 accent-blue-600 disabled:opacity-50"
+              className="flex-1 accent-[var(--accent)] disabled:opacity-50"
               aria-label="Progress"
             />
-            <span className="w-11 text-right font-medium tabular-nums">{progress}%</span>
+            <span className="w-11 text-right font-semibold text-ink tabular-nums">{progress}%</span>
           </div>
           <ProgressBar value={progress} className="mt-2" />
           {subs.length > 0 && (
-            <label className="mt-3 flex items-center gap-2 text-sm text-slate-600">
+            <label className="mt-3 flex items-center gap-2 text-sm text-ink-2">
               <input
                 type="checkbox"
                 checked={task.autoProgress}
                 onChange={(e) => update({ autoProgress: e.target.checked })}
-                className="size-4 accent-blue-600"
+                className="size-4 accent-[var(--accent)]"
               />
               Calculate from subtasks
             </label>
@@ -166,25 +252,27 @@ function EditorBody({ task, onClose }: { task: Task; onClose: () => void }) {
         </Field>
 
         <Subtasks task={task} subs={subs} />
+
+        <p className="text-xs text-ink-3">
+          Created {new Date(task.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
+          {task.completedAt &&
+            ` · Completed ${new Date(task.completedAt).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}`}
+        </p>
       </div>
 
-      <div className="flex items-center justify-between border-t border-slate-100 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-        <button
-          type="button"
-          onClick={() => confirm('Delete this task?') && deleteTask(task.id)}
-          className="flex items-center gap-1.5 rounded-lg px-3 py-2 text-red-600 hover:bg-red-50"
-        >
-          <Icon name="trash" className="size-4" /> Delete
-        </button>
+      <div className="border-t border-line px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         <button
           type="button"
           onClick={() => {
             toggleComplete(task.id)
             if (!task.completed && !task.recurrence) onClose()
           }}
-          className="rounded-lg bg-blue-600 px-4 py-2 font-medium text-white hover:bg-blue-700"
+          className={`flex w-full items-center justify-center gap-2 rounded-xl py-2.5 font-medium transition-colors ${
+            task.completed ? 'bg-surface-2 text-ink hover:bg-surface-3' : 'bg-accent text-accent-ink hover:opacity-90'
+          }`}
         >
-          {task.completed ? 'Mark not done' : 'Mark done'}
+          <Icon name={task.completed ? 'undo' : 'check'} className="size-[18px]" />
+          {task.completed ? 'Mark not done' : task.recurrence ? 'Done · schedule next' : 'Mark done'}
         </button>
       </div>
     </>
@@ -194,10 +282,10 @@ function EditorBody({ task, onClose }: { task: Task; onClose: () => void }) {
 // ---- Repeat ----
 const PRESETS: { value: string; label: string }[] = [
   { value: 'none', label: 'Does not repeat' },
-  { value: 'daily', label: 'Daily' },
-  { value: 'weekly', label: 'Weekly' },
-  { value: 'monthly', label: 'Monthly' },
-  { value: 'yearly', label: 'Yearly' },
+  { value: 'daily', label: 'Every day' },
+  { value: 'weekly', label: 'Every week' },
+  { value: 'monthly', label: 'Every month' },
+  { value: 'yearly', label: 'Every year' },
   { value: 'custom', label: 'Custom…' },
 ]
 
@@ -213,7 +301,7 @@ function RepeatField({ task, update }: { task: Task; update: (p: Partial<Task>) 
   }
 
   return (
-    <Field label="Repeat">
+    <Field label="Repeat" icon="repeat">
       <select
         value={selectValue}
         onChange={(e) => {
@@ -239,8 +327,8 @@ function RepeatField({ task, update }: { task: Task; update: (p: Partial<Task>) 
       </select>
 
       {r && custom && (
-        <div className="mt-3 space-y-3 rounded-lg bg-slate-50 p-3">
-          <div className="flex items-center gap-2 text-sm">
+        <div className="mt-3 space-y-3 rounded-xl border border-line p-3">
+          <div className="flex items-center gap-2 text-sm text-ink-2">
             Every
             <input
               type="number"
@@ -248,12 +336,12 @@ function RepeatField({ task, update }: { task: Task; update: (p: Partial<Task>) 
               max={99}
               value={r.interval}
               onChange={(e) => setRule({ ...r, interval: Math.max(1, Number(e.target.value) || 1) })}
-              className="w-16 rounded-lg bg-white px-2 py-1.5 ring-1 ring-slate-200 outline-none focus:ring-2 focus:ring-blue-500"
+              className={`${input} w-16 px-2 py-1.5`}
             />
             <select
               value={r.freq}
               onChange={(e) => setRule({ ...r, freq: e.target.value as Freq })}
-              className="rounded-lg bg-white px-2 py-1.5 ring-1 ring-slate-200 outline-none"
+              className={`${input} w-auto py-1.5`}
             >
               <option value="daily">day(s)</option>
               <option value="weekly">week(s)</option>
@@ -273,7 +361,9 @@ function RepeatField({ task, update }: { task: Task; update: (p: Partial<Task>) 
                       const days = on ? (r.weekdays ?? []).filter((d) => d !== i) : [...(r.weekdays ?? []), i]
                       setRule({ ...r, weekdays: days })
                     }}
-                    className={`size-9 rounded-full text-sm font-medium ${on ? 'bg-blue-600 text-white' : 'bg-white text-slate-600 ring-1 ring-slate-200'}`}
+                    className={`size-9 rounded-full text-sm font-medium transition-colors ${
+                      on ? 'bg-accent text-accent-ink' : 'bg-surface-2 text-ink-2 hover:bg-surface-3'
+                    }`}
                   >
                     {letter}
                   </button>
@@ -283,7 +373,7 @@ function RepeatField({ task, update }: { task: Task; update: (p: Partial<Task>) 
           )}
         </div>
       )}
-      {r && <p className="mt-1.5 text-sm text-slate-500">{describeRecurrence(r)}</p>}
+      {r && <p className="mt-1.5 text-sm text-ink-3">{describeRecurrence(r)}</p>}
     </Field>
   )
 }
@@ -295,22 +385,23 @@ function Subtasks({ task, subs }: { task: Task; subs: Task[] }) {
   const deleteTask = useStore((s) => s.deleteTask)
   const toggleComplete = useStore((s) => s.toggleComplete)
   const [title, setTitle] = useState('')
+  const done = subs.filter((s) => s.completed).length
 
   return (
-    <Field label="Subtasks">
-      <ul className="space-y-1">
+    <Field label={subs.length ? `Subtasks · ${done}/${subs.length}` : 'Subtasks'} icon="subtasks">
+      <ul className="space-y-0.5">
         {subs.map((s) => (
-          <li key={s.id} className="flex items-center gap-2">
+          <li key={s.id} className="group flex items-center gap-2 rounded-lg px-1 hover:bg-surface-2">
             <Checkbox small checked={s.completed} onChange={() => toggleComplete(s.id)} />
             <input
               value={s.title}
               onChange={(e) => updateTask(s.id, { title: e.target.value })}
-              className={`min-w-0 flex-1 rounded-md px-2 py-1.5 outline-none focus:bg-slate-100 ${s.completed ? 'text-slate-400 line-through' : ''}`}
+              className={`min-w-0 flex-1 bg-transparent px-1 py-1.5 outline-none ${s.completed ? 'text-ink-3 line-through' : 'text-ink'}`}
             />
             <button
               type="button"
               onClick={() => deleteTask(s.id)}
-              className="grid size-8 place-items-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-red-600"
+              className="grid size-7 place-items-center rounded-md text-ink-3 opacity-60 group-hover:opacity-100 hover:text-danger"
               aria-label="Delete subtask"
             >
               <Icon name="x" className="size-4" />
@@ -319,7 +410,7 @@ function Subtasks({ task, subs }: { task: Task; subs: Task[] }) {
         ))}
       </ul>
       <form
-        className="mt-1 flex items-center gap-2"
+        className="mt-1 flex items-center gap-2 px-1"
         onSubmit={(e) => {
           e.preventDefault()
           if (!title.trim()) return
@@ -327,13 +418,13 @@ function Subtasks({ task, subs }: { task: Task; subs: Task[] }) {
           setTitle('')
         }}
       >
-        <Icon name="plus" className="size-[18px] text-slate-400" />
+        <Icon name="plus" className="size-[18px] text-ink-3" />
         <input
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           placeholder="Add subtask"
           enterKeyHint="done"
-          className="min-w-0 flex-1 rounded-md px-2 py-1.5 outline-none placeholder:text-slate-400 focus:bg-slate-100"
+          className="min-w-0 flex-1 bg-transparent px-1 py-1.5 text-ink outline-none placeholder:text-ink-3"
         />
       </form>
     </Field>
