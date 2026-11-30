@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { byOrder, useStore } from '../lib/store'
 import { todayStr } from '../lib/dates'
 import { GripButton, Icon, SortableList } from './ui'
+import { AccountPanel } from './Account'
 
 export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const groups = useStore((s) => s.groups)
@@ -87,6 +88,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
       )}
 
       <div className="mt-auto pt-6">
+        <AccountPanel />
         <Backup />
       </div>
     </nav>

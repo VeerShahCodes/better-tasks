@@ -1,7 +1,10 @@
 # Better Tasks
 
 A personal task app (PWA) with groups, progress bars, due dates, recurring tasks and a Today view.
-Phase 1: everything is stored **on the device** (browser localStorage). Sync and Google Calendar come in phases 2 and 3.
+
+- Live site: https://better-tasks-ten.vercel.app (Vercel redeploys automatically from `main` on GitHub)
+- Sync: Supabase project `better-tasks` (organization "Personal"). Sign in from the sidebar to sync devices.
+- Google Calendar: coming in phase 3.
 
 ## Run it on your computer
 
@@ -24,7 +27,10 @@ To try it on your phone over your home Wi‑Fi, run `npm run dev -- --host` and 
 | File | What it does |
 | --- | --- |
 | `src/lib/types.ts` | The shape of a group and a task |
-| `src/lib/store.ts` | All data and actions (add, edit, complete, reorder…). Saves to localStorage. **Phase 2 changes mostly happen here.** |
+| `src/lib/store.ts` | All data and actions (add, edit, complete, reorder…). Saves to localStorage. |
+| `src/lib/sync.ts` | Sync with Supabase: sign-in, sending local changes, downloading changes, live updates |
+| `src/components/Account.tsx` | Sign-in dialog and the sync status in the sidebar |
+| `supabase/schema.sql` | Database setup (tables + security rules). Already applied; kept for reference. |
 | `src/lib/dates.ts` | Due-date labels and the "what's the next date?" logic for repeating tasks |
 | `src/components/Views.tsx` | Today view and group view |
 | `src/components/TaskRow.tsx` | One task in the list |
@@ -81,6 +87,13 @@ If `git push` complains the branch is called `master`, run `git branch -M main` 
 
 Once installed, the app opens full screen and works offline.
 
-## Important for phase 1
+## How sync works
 
-Data lives **separately on each device** (phone and computer don't share tasks yet — that's phase 2). Clearing your browser data deletes it, so use **Export backup** at the bottom of the sidebar now and then. On iPhone, the home-screen app has its own storage, separate from the Safari tab.
+- Sign in (sidebar → **Sign in to sync devices**) on each device with the same email and password.
+- The app always works from a copy on the device, so it works offline. Offline changes are kept and sent when you're back online. The dot in the sidebar shows the state: green = synced, amber = syncing, grey = offline, red = problem (tap to retry).
+- If the same task is edited on two devices while one is offline, the last one to sync wins.
+- Signing out clears that device's copy. Your data stays in your account.
+- New sign-ups are switched off in Supabase (Authentication → Sign In / Providers), so nobody else can create an account. Turn it back on there if you ever need another account.
+- Forgot your password? Supabase dashboard → Authentication → Users → your user → **Send password recovery**.
+
+The Supabase key in `src/lib/sync.ts` is the *publishable* key. It's meant to be public: the database's Row Level Security rules are what keep your data private. Never put the *secret* key in the app.

@@ -12,6 +12,11 @@ const now = () => new Date().toISOString()
 export const uid = () =>
   globalThis.crypto?.randomUUID?.() ?? Date.now().toString(36) + Math.random().toString(36).slice(2)
 
+export const defaultGroups = (): Group[] => [
+  { id: uid(), name: 'Daily activities', order: 0 },
+  { id: uid(), name: 'Deadlines', order: 1 },
+]
+
 export type NewTask = Partial<Task> & { title: string; groupId: string }
 
 interface State {
@@ -45,10 +50,7 @@ let toastTimer: ReturnType<typeof setTimeout> | undefined
 export const useStore = create<State>()(
   persist(
     (set, get) => ({
-      groups: [
-        { id: uid(), name: 'Daily activities', order: 0 },
-        { id: uid(), name: 'Deadlines', order: 1 },
-      ],
+      groups: defaultGroups(),
       tasks: [],
       view: { kind: 'today' },
       editingId: null,
