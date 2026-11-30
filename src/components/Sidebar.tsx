@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { byOrder, groupColor, useStore, type Theme } from '../lib/store'
 import { todayStr } from '../lib/dates'
 import { useUI } from '../lib/ui'
@@ -137,6 +137,17 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
           New group
         </button>
       )}
+      <button
+        type="button"
+        onClick={() => {
+          setUI({ importer: true })
+          onNavigate?.()
+        }}
+        className="flex items-center gap-3 rounded-xl px-3 py-2 text-sm text-ink-3 hover:bg-surface-2 hover:text-ink-2"
+      >
+        <Icon name="undo" className="size-4" />
+        Import from Google Tasks
+      </button>
 
       <div className="mt-auto space-y-2 pt-6">
         <AccountPanel />
@@ -190,7 +201,6 @@ function ThemeSwitch() {
 
 /** Export / import a JSON backup. */
 function Backup() {
-  const fileRef = useRef<HTMLInputElement>(null)
 
   function exportData() {
     const { groups, tasks } = useStore.getState()
@@ -202,36 +212,15 @@ function Backup() {
     URL.revokeObjectURL(a.href)
   }
 
-  async function importData(file: File) {
-    try {
-      const data = JSON.parse(await file.text())
-      if (!Array.isArray(data.groups) || !Array.isArray(data.tasks)) throw new Error()
-      if (confirm('Replace all current tasks with this backup?')) useStore.getState().importData(data)
-    } catch {
-      alert("That file doesn't look like a Better Tasks backup.")
-    }
-  }
-
   return (
     <div className="flex gap-2 text-xs text-ink-3">
       <button type="button" className="hover:text-ink-2" onClick={exportData}>
         Export
       </button>
       ·
-      <button type="button" className="hover:text-ink-2" onClick={() => fileRef.current?.click()}>
+      <button type="button" className="hover:text-ink-2" onClick={() => useUI.getState().set({ importer: true })}>
         Import
       </button>
-      <input
-        ref={fileRef}
-        type="file"
-        accept="application/json"
-        hidden
-        onChange={(e) => {
-          const f = e.target.files?.[0]
-          if (f) importData(f)
-          e.target.value = ''
-        }}
-      />
     </div>
   )
 }

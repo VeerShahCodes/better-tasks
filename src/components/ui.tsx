@@ -166,11 +166,16 @@ export function Menu({
   items,
   align = 'right',
   label,
+  up,
+  triggerClass,
 }: {
   trigger: ReactNode
   items: (MenuItem | 'divider' | { heading: string })[]
   align?: 'left' | 'right'
   label: string
+  /** Open above the button (for bars at the bottom of the screen). */
+  up?: boolean
+  triggerClass?: string
 }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
@@ -198,14 +203,14 @@ export function Menu({
           e.stopPropagation()
           setOpen(!open)
         }}
-        className="grid size-8 place-items-center rounded-lg text-ink-3 hover:bg-surface-2 hover:text-ink"
+        className={triggerClass ?? 'grid size-8 place-items-center rounded-lg text-ink-3 hover:bg-surface-2 hover:text-ink'}
       >
         {trigger}
       </button>
       {open && (
         <div
           role="menu"
-          className={`anim-fade absolute z-30 mt-1 min-w-48 overflow-hidden rounded-xl border border-line bg-surface py-1 shadow-pop ${
+          className={`anim-fade absolute z-30 ${up ? 'bottom-full mb-2' : 'mt-1'} max-h-[60vh] min-w-48 overflow-y-auto overflow-hidden rounded-xl border border-line bg-surface py-1 shadow-pop ${
             align === 'right' ? 'right-0' : 'left-0'
           }`}
         >

@@ -158,3 +158,18 @@
 
 /* Thin, quiet scrollbars on desktop */
 * { scrollbar-width: thin; scrollbar-color: var(--surface-3) transparent; }
+
+/* Sliding between tabs */
+@keyframes enter-right {
+  from { transform: translateX(36px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+@keyframes enter-left {
+  from { transform: translateX(-36px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+.anim-enter-right { animation: enter-right 0.22s ease-out both; }
+.anim-enter-left { animation: enter-left 0.22s ease-out both; }
+@media (prefers-reduced-motion: reduce) {
+  .anim-enter-right, .anim-enter-left { animation: none; }
+}

@@ -290,6 +290,9 @@ async function pushTask(conn: Connection, taskId: string, task: Task | null) {
   const event = await buildEvent(conn, task)
   let res = await gapi(conn, 'PUT', `${base}/${eventId}`, event)
   if (res.status === 404) {
+    // Tasks that were already done when they arrived (e.g. imported from
+    // Google Tasks) don't get new events; finishing a task updates its event.
+    if (task.completed) return
     res = await gapi(conn, 'POST', base, { ...event, id: eventId })
     if (res.status === 409) res = await gapi(conn, 'PUT', `${base}/${eventId}`, event)
     if (res.status === 404) {

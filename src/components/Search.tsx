@@ -9,6 +9,7 @@ import { Dialog, Icon, Kbd, type IconName } from './ui'
 type Result =
   | { type: 'task'; task: Task }
   | { type: 'go'; label: string; icon: IconName; view: View; color?: string }
+  | { type: 'action'; label: string; icon: IconName; run: () => void }
 
 export function SearchDialog() {
   const tasks = useStore((s) => s.tasks)
@@ -30,14 +31,18 @@ export function SearchDialog() {
         (g, i): Result => ({ type: 'go', label: g.name, icon: 'list', view: { kind: 'group', id: g.id }, color: groupColor(g, i) }),
       ),
     ]
-    if (!words.length) return places.slice(0, 3 + Math.min(sortedGroups.length, 5))
+    const actions: Result[] = [
+      { type: 'action', label: 'Import from Google Tasks', icon: 'undo', run: () => useUI.getState().set({ importer: true }) },
+      { type: 'action', label: 'Keyboard shortcuts & tips', icon: 'keyboard', run: () => useUI.getState().set({ help: true }) },
+    ]
+    if (!words.length) return [...places.slice(0, 3 + Math.min(sortedGroups.length, 5)), ...actions]
     const match = (s: string) => words.every((w) => s.toLowerCase().includes(w))
     const found = tasks
       .filter((t) => !t.parentId && match(`${t.title} ${t.notes} ${tasks.filter((s) => s.parentId === t.id).map((s) => s.title).join(' ')}`))
       .sort((a, b) => Number(a.completed) - Number(b.completed) || (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''))
       .slice(0, 30)
       .map((task): Result => ({ type: 'task', task }))
-    return [...places.filter((p) => p.type === 'go' && match(p.label)), ...found]
+    return [...places.filter((p) => p.type === 'go' && match(p.label)), ...actions.filter((a) => a.type === 'action' && match(a.label)), ...found]
   }, [q, tasks, groups])
 
   useEffect(() => setSel(0), [q])
@@ -46,6 +51,7 @@ export function SearchDialog() {
     if (!r) return
     close()
     if (r.type === 'go') setView(r.view)
+    else if (r.type === 'action') r.run()
     else openTask(r.task.id)
   }
 
@@ -81,10 +87,10 @@ export function SearchDialog() {
         {results.map((r, i) => {
           const active = i === sel
           const base = `flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left ${active ? 'bg-accent-soft' : 'hover:bg-surface-2'}`
-          if (r.type === 'go') {
+          if (r.type === 'go' || r.type === 'action') {
             return (
               <button key={`go-${r.label}-${i}`} type="button" className={base} onMouseEnter={() => setSel(i)} onClick={() => choose(r)}>
-                {r.color ? (
+                {r.type === 'go' && r.color ? (
                   <span className="mx-1.5 size-2.5 rounded-full" style={{ background: r.color }} />
                 ) : (
                   <Icon name={r.icon} className="size-[18px] text-ink-3" />
@@ -122,6 +128,12 @@ const SHORTCUTS: [string[], string][] = [
   [['1'], 'Today'],
   [['2'], 'Upcoming'],
   [['3'], 'Completed'],
+  [['J', 'K'], 'Move down / up through tasks'],
+  [['X'], 'Complete the highlighted task'],
+  [['E'], 'Open it (or Enter)'],
+  [['T'], 'Move it to today'],
+  [['S'], 'Select it (Ctrl+click works too)'],
+  [['Del'], 'Delete it'],
   [['Ctrl', 'Z'], 'Undo last complete / delete'],
   [['Esc'], 'Close the open panel'],
   [['?'], 'Show this list'],
@@ -173,7 +185,12 @@ export function HelpDialog() {
             ))}
           </ul>
           <h3 className="mt-5 mb-2 text-xs font-semibold tracking-wider text-ink-3 uppercase">On your phone</h3>
-          <p className="text-sm text-ink-2">Swipe a task right to complete it, left to delete it.</p>
+          <ul className="space-y-1.5 text-sm text-ink-2">
+            <li>Swipe a task right to complete it, left to delete it.</li>
+            <li>Swipe on empty space (or from the screen edge) to switch tabs.</li>
+            <li>Press and hold a task to select several, then complete, move or reschedule them together.</li>
+            <li>Pull down at the top of a list to sync now.</li>
+          </ul>
         </div>
       </div>
     </Dialog>

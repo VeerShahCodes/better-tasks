@@ -60,7 +60,14 @@ interface State {
   rescheduleOverdue: () => void
   reorderTasks: (ids: string[]) => void
 
+  completeMany: (ids: string[]) => void
+  deleteMany: (ids: string[]) => void
+  updateMany: (ids: string[], patch: Partial<Task>, message: string) => void
+  moveMany: (ids: string[], groupId: string) => void
+
   importData: (data: { groups: Group[]; tasks: Task[] }) => void
+  /** Add imported groups and tasks (from Google Tasks) on top of what's here. */
+  addImported: (groups: Group[], tasks: Task[]) => void
 }
 
 // The data as it was just before the last undoable action.
@@ -261,7 +268,50 @@ export const useStore = create<State>()(
             tasks: s.tasks.map((t) => (ids.includes(t.id) ? { ...t, order: ids.indexOf(t.id) } : t)),
           })),
 
+        // ---- Several tasks at once (all undoable) ----
+        completeMany: (ids) => {
+          snapshot()
+          const stamp = now()
+          set((s) => ({
+            tasks: s.tasks.map((t) => {
+              if (!ids.includes(t.id) || t.completed) return t
+              // Repeating tasks move to their next date instead of finishing.
+              if (t.recurrence && !t.parentId) {
+                return { ...t, dueDate: nextOccurrence(t.dueDate ?? todayStr(), t.recurrence), progress: 0, updatedAt: stamp }
+              }
+              return { ...t, completed: true, completedAt: stamp, updatedAt: stamp }
+            }),
+          }))
+          get().showToast(`Completed ${ids.length} task${ids.length === 1 ? '' : 's'}`, true)
+        },
+        deleteMany: (ids) => {
+          snapshot()
+          set((s) => ({ tasks: s.tasks.filter((t) => !ids.includes(t.id) && !ids.includes(t.parentId ?? '')) }))
+          get().showToast(`Deleted ${ids.length} task${ids.length === 1 ? '' : 's'}`, true)
+        },
+        updateMany: (ids, patch, message) => {
+          snapshot()
+          const stamp = now()
+          set((s) => ({ tasks: s.tasks.map((t) => (ids.includes(t.id) ? { ...t, ...patch, updatedAt: stamp } : t)) }))
+          get().showToast(message, true)
+        },
+        moveMany: (ids, groupId) => {
+          snapshot()
+          const stamp = now()
+          set((s) => ({
+            tasks: s.tasks.map((t) =>
+              ids.includes(t.id) || ids.includes(t.parentId ?? '') ? { ...t, groupId, updatedAt: stamp } : t,
+            ),
+          }))
+          get().showToast(`Moved to ${get().groups.find((g) => g.id === groupId)?.name}`, true)
+        },
+
         importData: ({ groups, tasks }) => set({ groups, tasks, view: { kind: 'today' }, editingId: null }),
+        addImported: (groups, tasks) => {
+          snapshot()
+          set((s) => ({ groups: [...s.groups, ...groups], tasks: [...s.tasks, ...tasks] }))
+          get().showToast(`Imported ${tasks.length} task${tasks.length === 1 ? '' : 's'}`, true)
+        },
       }
     },
     {

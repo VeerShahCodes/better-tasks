@@ -5,6 +5,7 @@ import { addDays, nextMonday } from 'date-fns'
 import { effectiveProgress, groupColor, subtasksOf, useStore } from '../lib/store'
 import { formatDue, toDateStr, todayStr } from '../lib/dates'
 import type { Task } from '../lib/types'
+import { buzz, useUI } from '../lib/ui'
 import { Checkbox, GripButton, Icon, Menu, ProgressBar, type DragHandle } from './ui'
 
 const TONE = {
@@ -33,6 +34,10 @@ export function TaskRow({
   const duplicateTask = useStore((s) => s.duplicateTask)
   const setPriority = useStore((s) => s.setPriority)
   const editingId = useStore((s) => s.editingId)
+  const selected = useUI((s) => s.selected)
+  const toggleSelect = useUI((s) => s.toggleSelect)
+  const selecting = selected !== null
+  const isSelected = !!selected?.includes(task.id)
 
   const [leaving, setLeaving] = useState(false)
   const subs = subtasksOf(tasks, task.id)
@@ -45,6 +50,7 @@ export function TaskRow({
 
   /** Tick off with a short animation before the task moves away. */
   function complete() {
+    if (!task.completed) buzz()
     if (task.completed || task.recurrence) return toggle(task.id)
     setLeaving(true)
     setTimeout(() => toggle(task.id), 320)
@@ -54,18 +60,39 @@ export function TaskRow({
   const start = useRef<{ x: number; y: number } | null>(null)
   const [dx, setDx] = useState(0)
   const swiping = useRef(false)
+  const pressTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const longPressed = useRef(false)
+  const crossed = useRef(false)
   const onTouchStart = (e: React.TouchEvent) => {
-    start.current = { x: e.touches[0].clientX, y: e.touches[0].clientY }
+    const x = e.touches[0].clientX
+    longPressed.current = false
+    crossed.current = false
+    // Press and hold to start selecting several tasks.
+    clearTimeout(pressTimer.current)
+    pressTimer.current = setTimeout(() => {
+      longPressed.current = true
+      buzz(20)
+      toggleSelect(task.id)
+    }, 450)
+    // Swipes that start at the very edge of the screen switch tabs instead.
+    const edge = x < 24 || x > window.innerWidth - 24
+    start.current = edge || selecting ? null : { x, y: e.touches[0].clientY }
     swiping.current = false
   }
   const onTouchMove = (e: React.TouchEvent) => {
-    if (!start.current) return
+    if (!start.current) return clearTimeout(pressTimer.current)
     const x = e.touches[0].clientX - start.current.x
     const y = e.touches[0].clientY - start.current.y
+    if (Math.abs(x) > 8 || Math.abs(y) > 8) clearTimeout(pressTimer.current)
+    if (Math.abs(x) > 90 !== crossed.current) {
+      crossed.current = Math.abs(x) > 90
+      if (swiping.current) buzz(8)
+    }
     if (!swiping.current && Math.abs(x) > 12 && Math.abs(x) > Math.abs(y) * 1.5) swiping.current = true
     if (swiping.current) setDx(Math.max(-140, Math.min(140, x)))
   }
   const onTouchEnd = () => {
+    clearTimeout(pressTimer.current)
     if (swiping.current) {
       if (dx > 90) complete()
       else if (dx < -90) deleteTask(task.id)
@@ -88,6 +115,7 @@ export function TaskRow({
     { label: 'None', icon: 'flag' as const, onClick: () => setPriority(task.id, 0) },
     'divider' as const,
     { label: 'Edit', icon: 'edit' as const, onClick: () => openTask(task.id) },
+    { label: 'Select', icon: 'check' as const, hint: 'Ctrl+click', onClick: () => toggleSelect(task.id) },
     { label: 'Duplicate', icon: 'copy' as const, onClick: () => duplicateTask(task.id) },
     { label: 'Delete', icon: 'trash' as const, danger: true, onClick: () => deleteTask(task.id) },
   ]
@@ -106,13 +134,19 @@ export function TaskRow({
       )}
 
       <div
-        onClick={() => openTask(task.id)}
+        data-task-id={task.id}
+        tabIndex={0}
+        onClick={(e) => {
+          if (longPressed.current) return void (longPressed.current = false)
+          if (selecting || e.ctrlKey || e.metaKey || e.shiftKey) return toggleSelect(task.id)
+          openTask(task.id)
+        }}
         onTouchStart={onTouchStart}
         onTouchMove={onTouchMove}
         onTouchEnd={onTouchEnd}
         style={{ transform: dx ? `translateX(${dx}px)` : undefined, transition: dx ? 'none' : 'transform .2s' }}
-        className={`group relative flex cursor-pointer items-start gap-2 border bg-surface py-2.5 pr-2 pl-1.5 shadow-card transition-[opacity,border-color] duration-300 md:hover:border-ink-3/40 ${
-          editingId === task.id ? 'border-accent' : 'border-line'
+        className={`group relative flex cursor-pointer items-start gap-2 border bg-surface outline-none select-none focus-visible:ring-2 focus-visible:ring-accent/60 md:select-auto py-2.5 pr-2 pl-1.5 shadow-card transition-[opacity,border-color] duration-300 md:hover:border-ink-3/40 ${
+          isSelected ? 'border-accent bg-accent-soft' : editingId === task.id ? 'border-accent' : 'border-line'
         } rounded-xl ${leaving ? 'opacity-50' : ''}`}
       >
         {handle ? (
@@ -121,7 +155,17 @@ export function TaskRow({
           <span className="w-1" />
         )}
         <div className="pt-0.5">
-          <Checkbox checked={checked} onChange={complete} priority={task.priority ?? 0} />
+          {selecting ? (
+            <span
+              className={`grid size-[22px] place-items-center rounded-md border-2 transition-colors ${
+                isSelected ? 'border-accent bg-accent text-accent-ink' : 'border-ink-3/60 text-transparent'
+              }`}
+            >
+              <Icon name="check" className="size-3.5 [stroke-width:3]" />
+            </span>
+          ) : (
+            <Checkbox checked={checked} onChange={complete} priority={task.priority ?? 0} />
+          )}
         </div>
 
         <div className="min-w-0 flex-1 pt-px">
@@ -132,6 +176,9 @@ export function TaskRow({
           >
             {task.title || <span className="text-ink-3">Untitled</span>}
           </div>
+          {task.notes && !task.completed && (
+            <p className="mt-0.5 line-clamp-1 text-[13px] leading-snug text-ink-3">{task.notes}</p>
+          )}
 
           <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-ink-3 empty:hidden">
             {showDate && due && !task.completed && (
@@ -147,7 +194,6 @@ export function TaskRow({
                 {subs.filter((s) => s.completed).length}/{subs.length}
               </span>
             )}
-            {task.notes && <Icon name="notes" className="size-3.5" />}
             {task.completed && task.completedAt && (
               <span>
                 Done{' '}
