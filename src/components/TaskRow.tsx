@@ -56,50 +56,27 @@ export function TaskRow({
     setTimeout(() => toggle(task.id), 320)
   }
 
-  // ---- Swipe (touch only) ----
-  const start = useRef<{ x: number; y: number } | null>(null)
-  const [dx, setDx] = useState(0)
-  const swiping = useRef(false)
+  // ---- Press and hold (touch) to start selecting several tasks ----
   const pressTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const pressStart = useRef<{ x: number; y: number } | null>(null)
   const longPressed = useRef(false)
-  const crossed = useRef(false)
   const onTouchStart = (e: React.TouchEvent) => {
-    const x = e.touches[0].clientX
     longPressed.current = false
-    crossed.current = false
-    // Press and hold to start selecting several tasks.
+    pressStart.current = { x: e.touches[0].clientX, y: e.touches[0].clientY }
     clearTimeout(pressTimer.current)
     pressTimer.current = setTimeout(() => {
       longPressed.current = true
       buzz(20)
       toggleSelect(task.id)
     }, 450)
-    // Swipes that start at the very edge of the screen switch tabs instead.
-    const edge = x < 24 || x > window.innerWidth - 24
-    start.current = edge || selecting ? null : { x, y: e.touches[0].clientY }
-    swiping.current = false
   }
   const onTouchMove = (e: React.TouchEvent) => {
-    if (!start.current) return clearTimeout(pressTimer.current)
-    const x = e.touches[0].clientX - start.current.x
-    const y = e.touches[0].clientY - start.current.y
-    if (Math.abs(x) > 8 || Math.abs(y) > 8) clearTimeout(pressTimer.current)
-    if (Math.abs(x) > 90 !== crossed.current) {
-      crossed.current = Math.abs(x) > 90
-      if (swiping.current) buzz(8)
+    const p = pressStart.current
+    if (p && (Math.abs(e.touches[0].clientX - p.x) > 8 || Math.abs(e.touches[0].clientY - p.y) > 8)) {
+      clearTimeout(pressTimer.current)
     }
-    if (!swiping.current && Math.abs(x) > 12 && Math.abs(x) > Math.abs(y) * 1.5) swiping.current = true
-    if (swiping.current) setDx(Math.max(-140, Math.min(140, x)))
   }
-  const onTouchEnd = () => {
-    clearTimeout(pressTimer.current)
-    if (swiping.current) {
-      if (dx > 90) complete()
-      else if (dx < -90) deleteTask(task.id)
-    }
-    start.current = null
-    setDx(0)
-  }
+  const onTouchEnd = () => clearTimeout(pressTimer.current)
 
   const today = todayStr()
   const menuItems = [
@@ -121,18 +98,7 @@ export function TaskRow({
   ]
 
   return (
-    <div className={`relative rounded-xl ${dx ? 'overflow-hidden' : ''}`}>
-      {/* What shows behind the row while swiping */}
-      {dx !== 0 && (
-        <div
-          className={`absolute inset-0 flex items-center px-5 text-sm font-medium text-white ${
-            dx > 0 ? 'justify-start bg-success' : 'justify-end bg-danger'
-          }`}
-        >
-          <Icon name={dx > 0 ? 'check' : 'trash'} className={`size-5 transition-transform ${Math.abs(dx) > 90 ? 'scale-125' : ''}`} />
-        </div>
-      )}
-
+    <div className="relative rounded-xl">
       <div
         data-task-id={task.id}
         tabIndex={0}
@@ -144,7 +110,6 @@ export function TaskRow({
         onTouchStart={onTouchStart}
         onTouchMove={onTouchMove}
         onTouchEnd={onTouchEnd}
-        style={{ transform: dx ? `translateX(${dx}px)` : undefined, transition: dx ? 'none' : 'transform .2s' }}
         className={`group relative flex cursor-pointer items-start gap-2 border bg-surface outline-none select-none focus-visible:ring-2 focus-visible:ring-accent/60 md:select-auto py-2.5 pr-2 pl-1.5 shadow-card transition-[opacity,border-color] duration-300 md:hover:border-ink-3/40 ${
           isSelected ? 'border-accent bg-accent-soft' : editingId === task.id ? 'border-accent' : 'border-line'
         } rounded-xl ${leaving ? 'opacity-50' : ''}`}
@@ -188,6 +153,7 @@ export function TaskRow({
               </span>
             )}
             {task.recurrence && <Icon name="repeat" className="size-3.5" />}
+            {task.reminder != null && !task.completed && <Icon name="clock" className="size-3.5" />}
             {subs.length > 0 && (
               <span className="flex items-center gap-1">
                 <Icon name="subtasks" className="size-3.5" />

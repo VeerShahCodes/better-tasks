@@ -39,7 +39,7 @@ export function focusQuickAdd() {
 }
 
 /** A tiny vibration on phones that support it (Android). */
-export function buzz(ms = 12) {
+export function buzz(ms: number | number[] = 12) {
   try {
     navigator.vibrate?.(ms)
   } catch {

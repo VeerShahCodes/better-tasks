@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { byOrder, groupColor, useStore, type Theme } from '../lib/store'
 import { todayStr } from '../lib/dates'
 import { useUI } from '../lib/ui'
-import type { View } from '../lib/types'
+import { ACCENTS, type View } from '../lib/types'
 import { AccountPanel } from './Account'
 import { GripButton, Icon, Kbd, SortableList, type IconName } from './ui'
 
@@ -36,6 +36,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const nav: { kind: View['kind']; label: string; icon: IconName; count?: number; alert?: boolean }[] = [
     { kind: 'today', label: 'Today', icon: 'sun', count: todayCount, alert: overdue > 0 },
     { kind: 'upcoming', label: 'Upcoming', icon: 'upcoming', count: upcomingCount },
+    { kind: 'calendar', label: 'Calendar', icon: 'calendar' },
     { kind: 'completed', label: 'Completed', icon: 'done' },
   ]
 
@@ -153,6 +154,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         <AccountPanel />
         <div className="flex items-center gap-1 px-1">
           <ThemeSwitch />
+          <AccentPicker />
           <div className="flex-1" />
           <button
             type="button"
@@ -195,6 +197,49 @@ function ThemeSwitch() {
           <Icon name={o.icon} className="size-4" />
         </button>
       ))}
+    </div>
+  )
+}
+
+/** Pick the app's main colour. */
+function AccentPicker() {
+  const accent = useStore((s) => s.accent)
+  const setAccent = useStore((s) => s.setAccent)
+  const [open, setOpen] = useState(false)
+  return (
+    <div className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen(!open)}
+        className="grid size-8 place-items-center rounded-lg hover:bg-surface-2"
+        title="Accent colour"
+        aria-label="Accent colour"
+      >
+        <span className="size-4 rounded-full ring-2 ring-surface-3" style={{ background: accent }} />
+      </button>
+      {open && (
+        <>
+          <div className="fixed inset-0 z-20" onClick={() => setOpen(false)} />
+          <div className="anim-fade absolute bottom-full left-0 z-30 mb-2 grid w-44 grid-cols-4 gap-2 rounded-xl border border-line bg-surface p-3 shadow-pop">
+            {ACCENTS.map((a) => (
+              <button
+                key={a.color}
+                type="button"
+                title={a.name}
+                aria-label={a.name}
+                onClick={() => {
+                  setAccent(a.color)
+                  setOpen(false)
+                }}
+                className={`size-7 rounded-full transition-transform hover:scale-110 ${
+                  accent === a.color ? 'ring-2 ring-ink ring-offset-2 ring-offset-surface' : ''
+                }`}
+                style={{ background: a.color }}
+              />
+            ))}
+          </div>
+        </>
+      )}
     </div>
   )
 }

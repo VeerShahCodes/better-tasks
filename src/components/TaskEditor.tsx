@@ -161,6 +161,7 @@ function EditorBody({ task, onClose }: { task: Task; onClose: () => void }) {
           rows={2}
           className={`${input} field-sizing-content min-h-16 resize-none`}
         />
+        <NoteLinks notes={task.notes} />
 
         <Field label="Due" icon="calendar">
           <div className="mb-2.5 flex flex-wrap gap-1.5">
@@ -200,6 +201,7 @@ function EditorBody({ task, onClose }: { task: Task; onClose: () => void }) {
               )}
             </p>
           )}
+          {task.dueDate && <ReminderPicker task={task} update={update} />}
         </Field>
 
         <Field label="Priority" icon="flag">
@@ -428,5 +430,73 @@ function Subtasks({ task, subs }: { task: Task; subs: Task[] }) {
         />
       </form>
     </Field>
+  )
+}
+
+// ---- Reminder ----
+const TIMED_REMINDERS: [number, string][] = [
+  [0, 'At the due time'],
+  [10, '10 minutes before'],
+  [30, '30 minutes before'],
+  [60, '1 hour before'],
+  [1440, '1 day before'],
+]
+// All-day tasks start at midnight, so "before" counts back from then.
+const ALLDAY_REMINDERS: [number, string][] = [
+  [420, 'Day before at 5 PM'],
+  [1860, '2 days before at 5 PM'],
+  [10500, 'Week before at 5 PM'],
+]
+
+function ReminderPicker({ task, update }: { task: Task; update: (p: Partial<Task>) => void }) {
+  const options = task.dueTime ? TIMED_REMINDERS : ALLDAY_REMINDERS
+  const value = task.reminder ?? null
+  const valid = value === null || options.some(([m]) => m === value)
+  return (
+    <div className="mt-3 flex items-center gap-2">
+      <Icon name="clock" className="size-4 shrink-0 text-ink-3" />
+      <select
+        value={valid && value !== null ? String(value) : ''}
+        onChange={(e) => update({ reminder: e.target.value === '' ? null : Number(e.target.value) })}
+        className={`${input} py-1.5 text-sm`}
+        aria-label="Reminder"
+      >
+        <option value="">No reminder</option>
+        {options.map(([m, label]) => (
+          <option key={m} value={m}>
+            Remind me: {label}
+          </option>
+        ))}
+      </select>
+    </div>
+  )
+}
+
+// ---- Links in notes ----
+function NoteLinks({ notes }: { notes: string }) {
+  const urls = [...new Set(notes.match(/https?:\/\/[^\s)>\]]+/g) ?? [])].slice(0, 5)
+  if (!urls.length) return null
+  return (
+    <div className="-mt-3 flex flex-wrap gap-1.5">
+      {urls.map((u) => {
+        let host = u
+        try {
+          host = new URL(u).hostname.replace(/^www\./, '')
+        } catch {
+          /* show the raw text */
+        }
+        return (
+          <a
+            key={u}
+            href={u}
+            target="_blank"
+            rel="noreferrer"
+            className="flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-1 text-xs font-medium text-accent-text hover:opacity-80"
+          >
+            {host} ↗
+          </a>
+        )
+      })}
+    </div>
   )
 }

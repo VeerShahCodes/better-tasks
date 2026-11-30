@@ -31,11 +31,13 @@ interface State {
   tasks: Task[]
   view: View
   theme: Theme
+  accent: string
   editingId: string | null
   toast: Toast | null
 
   setView: (view: View) => void
   setTheme: (theme: Theme) => void
+  setAccent: (accent: string) => void
   openTask: (id: string | null) => void
   /** Show a message. Pass `undoable` to offer an Undo button that restores the data from before. */
   showToast: (message: string, undoable?: boolean) => void
@@ -89,11 +91,13 @@ export const useStore = create<State>()(
         tasks: [],
         view: { kind: 'today' },
         theme: 'system',
+        accent: '#4f6cf7',
         editingId: null,
         toast: null,
 
         setView: (view) => set({ view }),
         setTheme: (theme) => set({ theme }),
+        setAccent: (accent) => set({ accent }),
         openTask: (editingId) => set({ editingId }),
         showToast: (message, undoable = false) => {
           clearTimeout(toastTimer)
@@ -318,7 +322,7 @@ export const useStore = create<State>()(
       name: 'better-tasks',
       version: 1,
       // Only save the data and settings, not temporary UI state.
-      partialize: (s) => ({ groups: s.groups, tasks: s.tasks, view: s.view, theme: s.theme }),
+      partialize: (s) => ({ groups: s.groups, tasks: s.tasks, view: s.view, theme: s.theme, accent: s.accent }),
     },
   ),
 )

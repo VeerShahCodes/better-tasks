@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { byOrder, useStore } from './lib/store'
 import { todayStr } from './lib/dates'
 import { buzz, focusQuickAdd, useUI, visibleRows } from './lib/ui'
@@ -6,6 +7,7 @@ import { sync, useSync } from './lib/sync'
 import type { View } from './lib/types'
 import { Sidebar } from './components/Sidebar'
 import { CompletedView, GroupView, TodayView, UpcomingView } from './components/Views'
+import { CalendarView } from './components/CalendarView'
 import { TaskEditor } from './components/TaskEditor'
 import { HelpDialog, SearchDialog } from './components/Search'
 import { Icon, type IconName } from './components/ui'
@@ -15,6 +17,7 @@ import { SelectionBar } from './components/Selection'
 export default function App() {
   const view = useStore((s) => s.view)
   const theme = useStore((s) => s.theme)
+  const accent = useStore((s) => s.accent)
   const tasks = useStore((s) => s.tasks)
   const { search, help, drawer, importer, set: setUI } = useUI()
 
@@ -26,6 +29,11 @@ export default function App() {
       theme === 'dark' || (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)
     document.querySelector('meta[name=theme-color]')?.setAttribute('content', dark ? '#0d0f14' : '#f6f7fb')
   }, [theme])
+
+  // Accent colour (everything accent-coloured follows this one value)
+  useEffect(() => {
+    document.documentElement.style.setProperty('--accent', accent)
+  }, [accent])
 
   // Number on the home-screen icon: tasks due today or overdue (installed app only).
   useEffect(() => {
@@ -119,7 +127,8 @@ export default function App() {
         setUI({ search: true })
       } else if (e.key === '1') go({ kind: 'today' })
       else if (e.key === '2') go({ kind: 'upcoming' })
-      else if (e.key === '3') go({ kind: 'completed' })
+      else if (e.key === '3') go({ kind: 'calendar' })
+      else if (e.key === '4') go({ kind: 'completed' })
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -143,12 +152,7 @@ export default function App() {
       )}
 
       <main className="flex min-w-0 flex-1 flex-col">
-        <SwipeMain>
-          {view.kind === 'today' && <TodayView />}
-          {view.kind === 'upcoming' && <UpcomingView />}
-          {view.kind === 'completed' && <CompletedView />}
-          {view.kind === 'group' && <GroupView key={view.id} groupId={view.id} />}
-        </SwipeMain>
+        <Pager />
         <BottomNav />
       </main>
 
@@ -174,7 +178,7 @@ function BottomNav() {
   const tabs: { label: string; icon: IconName; active: boolean; onClick: () => void; badge?: number }[] = [
     { label: 'Today', icon: 'sun', active: view.kind === 'today', onClick: () => setView({ kind: 'today' }), badge: dueCount },
     { label: 'Upcoming', icon: 'upcoming', active: view.kind === 'upcoming', onClick: () => setView({ kind: 'upcoming' }) },
-    { label: 'Search', icon: 'search', active: false, onClick: () => setUI({ search: true }) },
+    { label: 'Calendar', icon: 'calendar', active: view.kind === 'calendar', onClick: () => setView({ kind: 'calendar' }) },
     { label: 'Done', icon: 'done', active: view.kind === 'completed', onClick: () => setView({ kind: 'completed' }) },
     { label: 'Lists', icon: 'menu', active: view.kind === 'group', onClick: () => setUI({ drawer: true }) },
   ]
@@ -229,49 +233,63 @@ function Toast() {
   )
 }
 
-/**
- * The scrolling page. On phones:
- * - swipe left/right on empty space (or from the screen edge) to switch tabs;
- *   swiping right on Today opens your lists
- * - pull down at the top to sync now
- */
-function SwipeMain({ children }: { children: ReactNode }) {
-  const view = useStore((s) => s.view)
+/** The page for a given tab. */
+function ViewPage({ view }: { view: View }) {
+  if (view.kind === 'today') return <TodayView />
+  if (view.kind === 'upcoming') return <UpcomingView />
+  if (view.kind === 'calendar') return <CalendarView />
+  if (view.kind === 'completed') return <CompletedView />
+  return <GroupView key={view.id} groupId={view.id} />
+}
+
+/** Tabs in swipe order: Today, Upcoming, Calendar, Completed, then each group. */
+function useTabOrder(): View[] {
   const groups = useStore((s) => s.groups)
+  return [
+    { kind: 'today' },
+    { kind: 'upcoming' },
+    { kind: 'calendar' },
+    { kind: 'completed' },
+    ...[...groups].sort(byOrder).map((g) => ({ kind: 'group' as const, id: g.id })),
+  ]
+}
+const sameView = (a: View, b: View) => a.kind === b.kind && (a.kind !== 'group' || (b.kind === 'group' && a.id === b.id))
+
+/**
+ * Swipeable pages (phones). Drag left/right anywhere to slide to the next or
+ * previous tab: the page follows your finger and the next one slides in.
+ * Swiping right on Today opens your lists. Pull down at the top to sync now.
+ */
+function Pager() {
+  const view = useStore((s) => s.view)
   const setView = useStore((s) => s.setView)
   const signedIn = useSync((s) => s.status !== 'signed-out')
-  const scroller = useRef<HTMLDivElement>(null)
-  const content = useRef<HTMLDivElement>(null)
+  const order = useTabOrder()
+  const idx = Math.max(0, order.findIndex((v) => sameView(v, view)))
+
+  const box = useRef<HTMLDivElement>(null)
+  const track = useRef<HTMLDivElement>(null)
   const puller = useRef<HTMLDivElement>(null)
-  const gesture = useRef<{
+  const settling = useRef(false)
+  const [peek, setPeek] = useState<-1 | 0 | 1>(0)
+  const [refreshing, setRefreshing] = useState(false)
+  const g = useRef<{
     x: number
     y: number
     dx: number
     dy: number
     mode: '' | 'h' | 'v' | 'none'
-    canH: boolean
     top: boolean
+    lastX: number
+    lastT: number
+    v: number
   } | null>(null)
-  const [enter, setEnter] = useState<'' | 'left' | 'right'>('')
-  const [refreshing, setRefreshing] = useState(false)
 
-  const order: View[] = [
-    { kind: 'today' },
-    { kind: 'upcoming' },
-    { kind: 'completed' },
-    ...[...groups].sort(byOrder).map((g) => ({ kind: 'group' as const, id: g.id })),
-  ]
-  const idx = order.findIndex(
-    (v) => v.kind === view.kind && (v.kind !== 'group' || (view.kind === 'group' && v.id === view.id)),
-  )
-  const viewKey = view.kind === 'group' ? view.id : view.kind
-
-  // Move the page with your finger (set directly for smoothness).
-  const setX = (x: number) => {
-    const el = content.current
+  const setTrack = (x: number, animate: boolean) => {
+    const el = track.current
     if (!el) return
+    el.style.transition = animate ? 'transform .28s cubic-bezier(.2,.8,.2,1)' : 'none'
     el.style.transform = x ? `translateX(${x}px)` : ''
-    el.style.transition = x ? 'none' : 'transform .2s'
   }
   const setPull = (p: number) => {
     const el = puller.current
@@ -283,87 +301,116 @@ function SwipeMain({ children }: { children: ReactNode }) {
     if (icon) icon.style.transform = `rotate(${p * 4}deg)`
   }
 
-  function go(d: number) {
-    const next = order[idx + d]
-    if (!next) return
-    buzz(8)
-    setEnter(d > 0 ? 'right' : 'left')
-    setView(next)
-    scroller.current?.scrollTo(0, 0)
-  }
+  // Tapping a tab in the bottom bar: no slide, just show it from the top.
+  useEffect(() => {
+    if (!settling.current) box.current?.querySelector<HTMLElement>('[data-page=current]')?.scrollTo(0, 0)
+  }, [idx])
 
   return (
     <div
-      ref={scroller}
-      className="relative flex-1 overflow-x-hidden overflow-y-auto"
+      ref={box}
+      className="relative flex-1 overflow-hidden"
+      style={{ touchAction: 'pan-y' }}
       onTouchStart={(e) => {
         const t = e.target as HTMLElement
-        if (useUI.getState().selected || t.closest('input,textarea,select,form,[role=menu]')) return
+        if (settling.current || useUI.getState().selected) return
+        if (t.closest('input,textarea,select,[role=menu],[role=dialog],[data-no-swipe]')) return
+        const cur = box.current?.querySelector<HTMLElement>('[data-page=current]')
         const x = e.touches[0].clientX
-        const edge = x < 24 || x > window.innerWidth - 24
-        gesture.current = {
+        g.current = {
           x,
           y: e.touches[0].clientY,
           dx: 0,
           dy: 0,
           mode: '',
-          canH: edge || !t.closest('[data-task-id]'),
-          top: (scroller.current?.scrollTop ?? 0) <= 0,
+          top: (cur?.scrollTop ?? 0) <= 0,
+          lastX: x,
+          lastT: e.timeStamp,
+          v: 0,
         }
       }}
       onTouchMove={(e) => {
-        const g = gesture.current
-        if (!g) return
-        g.dx = e.touches[0].clientX - g.x
-        g.dy = e.touches[0].clientY - g.y
-        if (!g.mode) {
-          if (g.canH && Math.abs(g.dx) > 14 && Math.abs(g.dx) > Math.abs(g.dy) * 1.4) g.mode = 'h'
-          else if (signedIn && g.top && g.dy > 10 && g.dy > Math.abs(g.dx)) g.mode = 'v'
-          else if (Math.abs(g.dx) > 14 || Math.abs(g.dy) > 10) g.mode = 'none'
+        const s = g.current
+        if (!s) return
+        const x = e.touches[0].clientX
+        s.dx = x - s.x
+        s.dy = e.touches[0].clientY - s.y
+        if (!s.mode) {
+          if (Math.abs(s.dx) > 10 && Math.abs(s.dx) > Math.abs(s.dy) * 1.2) s.mode = 'h'
+          else if (signedIn && s.top && s.dy > 10 && s.dy > Math.abs(s.dx)) s.mode = 'v'
+          else if (Math.abs(s.dx) > 10 || Math.abs(s.dy) > 10) s.mode = 'none'
         }
-        if (g.mode === 'h') {
-          const stuck = g.dx < 0 && idx >= order.length - 1
-          setX(Math.max(-120, Math.min(120, g.dx * (stuck ? 0.15 : 0.5))))
+        if (s.mode === 'h') {
+          const dir = s.dx < 0 ? 1 : -1
+          const hasNext = !!order[idx + dir]
+          if (hasNext && peek !== dir) setPeek(dir)
+          setTrack(hasNext ? s.dx : s.dx * 0.25, false)
+          const dt = e.timeStamp - s.lastT
+          if (dt > 0) s.v = (x - s.lastX) / dt
+          s.lastX = x
+          s.lastT = e.timeStamp
         }
-        if (g.mode === 'v') setPull(Math.min(80, g.dy * 0.45))
+        if (s.mode === 'v') setPull(Math.min(80, s.dy * 0.45))
       }}
       onTouchEnd={() => {
-        const g = gesture.current
-        gesture.current = null
-        if (!g) return
-        if (g.mode === 'h') {
-          if (g.dx < -70) go(1)
-          else if (g.dx > 70) {
-            if (idx > 0) go(-1)
-            else useUI.getState().set({ drawer: true })
+        const s = g.current
+        g.current = null
+        if (!s) return
+        if (s.mode === 'h') {
+          const width = box.current?.clientWidth ?? window.innerWidth
+          const dir = s.dx < 0 ? 1 : -1
+          const target = order[idx + dir]
+          const flick = Math.abs(s.v) > 0.45 && Math.abs(s.dx) > 30 && Math.sign(s.v) === Math.sign(s.dx)
+          if (target && (Math.abs(s.dx) > width * 0.28 || flick)) {
+            settling.current = true
+            buzz(8)
+            setTrack(-dir * width, true)
+            setTimeout(() => {
+              flushSync(() => {
+                setView(target)
+                setPeek(0)
+              })
+              setTrack(0, false)
+              box.current?.querySelector<HTMLElement>('[data-page=current]')?.scrollTo(0, 0)
+              settling.current = false
+            }, 280)
+          } else {
+            setTrack(0, true)
+            setTimeout(() => setPeek(0), 280)
+            if (!target && dir === -1 && s.dx > 70) useUI.getState().set({ drawer: true })
           }
         }
-        if (g.mode === 'v' && g.dy * 0.45 > 55) {
+        if (s.mode === 'v' && s.dy * 0.45 > 55) {
           buzz()
           setRefreshing(true)
           sync().finally(() => setTimeout(() => setRefreshing(false), 500))
         }
-        setX(0)
         setPull(0)
       }}
     >
-      <div ref={puller} className="flex h-0 items-end justify-center overflow-hidden opacity-0 md:hidden">
-        <span className="mb-2 grid size-8 place-items-center rounded-full bg-surface text-accent shadow-card">
-          <Icon name="repeat" className="size-4" />
-        </span>
-      </div>
-      {refreshing && (
-        <div className="anim-fade flex justify-center pt-3 md:hidden">
-          <span className="rounded-full bg-surface px-3 py-1 text-xs text-ink-2 shadow-card">Syncing…</span>
+      <div ref={track} className="absolute inset-0 will-change-transform">
+        <div data-page="current" className="absolute inset-0 overflow-x-hidden overflow-y-auto">
+          <div ref={puller} className="flex h-0 items-end justify-center overflow-hidden opacity-0 md:hidden">
+            <span className="mb-2 grid size-8 place-items-center rounded-full bg-surface text-accent shadow-card">
+              <Icon name="repeat" className="size-4" />
+            </span>
+          </div>
+          {refreshing && (
+            <div className="anim-fade flex justify-center pt-3 md:hidden">
+              <span className="rounded-full bg-surface px-3 py-1 text-xs text-ink-2 shadow-card">Syncing…</span>
+            </div>
+          )}
+          <ViewPage view={view} />
         </div>
-      )}
-      <div ref={content} className="min-h-full">
-        <div
-          key={viewKey}
-          className={`min-h-full ${enter === 'right' ? 'anim-enter-right' : enter === 'left' ? 'anim-enter-left' : ''}`}
-        >
-          {children}
-        </div>
+        {peek !== 0 && order[idx + peek] && (
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-y-0 w-full overflow-hidden"
+            style={{ left: `${peek * 100}%` }}
+          >
+            <ViewPage view={order[idx + peek]} />
+          </div>
+        )}
       </div>
     </div>
   )

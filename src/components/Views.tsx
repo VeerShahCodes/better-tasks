@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { addDays, differenceInCalendarDays, format, parseISO, startOfWeek } from 'date-fns'
 import { byDue, byOrder, byPriority, groupColor, useStore } from '../lib/store'
 import { toDateStr, todayStr } from '../lib/dates'
@@ -6,9 +6,11 @@ import { GROUP_COLORS, type GroupSort, type Task } from '../lib/types'
 import { QuickAdd } from './QuickAdd'
 import { TaskRow } from './TaskRow'
 import { Icon, Menu, ProgressRing, SortableList, type IconName } from './ui'
+import { Confetti, StatsCard } from './Fun'
+import { buzz, useUI } from '../lib/ui'
 
 /** Page layout: scrolling content with the quick-add bar stuck to the bottom. */
-function Page({ header, children, quickAdd }: { header: ReactNode; children: ReactNode; quickAdd?: ReactNode }) {
+export function Page({ header, children, quickAdd }: { header: ReactNode; children: ReactNode; quickAdd?: ReactNode }) {
   return (
     <div className="mx-auto flex min-h-full max-w-2xl flex-col px-4 pt-[max(1.25rem,env(safe-area-inset-top))] md:px-6 md:pt-10">
       {header}
@@ -22,7 +24,7 @@ function Page({ header, children, quickAdd }: { header: ReactNode; children: Rea
   )
 }
 
-function Header({ title, subtitle, right, dot }: { title: string; subtitle?: ReactNode; right?: ReactNode; dot?: string }) {
+export function Header({ title, subtitle, right, dot }: { title: string; subtitle?: ReactNode; right?: ReactNode; dot?: string }) {
   return (
     <header className="mb-6 flex items-start gap-3">
       <div className="min-w-0 flex-1">
@@ -33,11 +35,20 @@ function Header({ title, subtitle, right, dot }: { title: string; subtitle?: Rea
         {subtitle && <div className="mt-1 text-sm text-ink-3">{subtitle}</div>}
       </div>
       {right}
+      {/* Search, on phones (computers have it in the sidebar) */}
+      <button
+        type="button"
+        onClick={() => useUI.getState().set({ search: true })}
+        className="grid size-9 shrink-0 place-items-center rounded-lg text-ink-2 hover:bg-surface-2 md:hidden"
+        aria-label="Search"
+      >
+        <Icon name="search" />
+      </button>
     </header>
   )
 }
 
-function Empty({ icon, title, text }: { icon: IconName; title: string; text?: string }) {
+export function Empty({ icon, title, text }: { icon: IconName; title: string; text?: string }) {
   return (
     <div className="anim-fade flex flex-col items-center py-16 text-center">
       <div className="mb-3 grid size-14 place-items-center rounded-2xl bg-accent-soft text-accent">
@@ -49,7 +60,7 @@ function Empty({ icon, title, text }: { icon: IconName; title: string; text?: st
   )
 }
 
-function Section({
+export function Section({
   title,
   tone,
   count,
@@ -128,6 +139,17 @@ export function TodayView() {
   const pct = total ? Math.round((100 * doneToday.length) / total) : 0
   const firstGroup = [...groups].sort(byOrder)[0]
 
+  // Confetti when you finish the last task due today.
+  const [fire, setFire] = useState(0)
+  const prevActive = useRef(active.length)
+  useEffect(() => {
+    if (prevActive.current > 0 && active.length === 0 && doneToday.length > 0) {
+      setFire((n) => n + 1)
+      buzz(40)
+    }
+    prevActive.current = active.length
+  }, [active.length, doneToday.length])
+
   const hour = new Date().getHours()
   const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'
 
@@ -193,6 +215,7 @@ export function TodayView() {
           text={doneToday.length ? 'Nice work. Enjoy the rest of your day.' : 'Add something below, or plan ahead in Upcoming.'}
         />
       )}
+      <Confetti fire={fire} />
       {doneToday.length > 0 && (
         <Section title="Done today" count={doneToday.length}>
           {doneToday.map((t) => (
@@ -304,7 +327,8 @@ export function CompletedView() {
         />
       }
     >
-      <div className="-mx-1 mb-5 flex gap-1.5 overflow-x-auto px-1 pb-1">
+      <StatsCard />
+      <div className="-mx-1 mb-5 flex gap-1.5 overflow-x-auto px-1 pb-1" data-no-swipe>
         {[{ id: null, name: 'All' }, ...sorted].map((g) => (
           <button
             key={g.id ?? 'all'}

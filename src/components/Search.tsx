@@ -26,6 +26,7 @@ export function SearchDialog() {
     const places: Result[] = [
       { type: 'go', label: 'Today', icon: 'sun', view: { kind: 'today' } },
       { type: 'go', label: 'Upcoming', icon: 'upcoming', view: { kind: 'upcoming' } },
+      { type: 'go', label: 'Calendar', icon: 'calendar', view: { kind: 'calendar' } },
       { type: 'go', label: 'Completed', icon: 'done', view: { kind: 'completed' } },
       ...sortedGroups.map(
         (g, i): Result => ({ type: 'go', label: g.name, icon: 'list', view: { kind: 'group', id: g.id }, color: groupColor(g, i) }),
@@ -35,7 +36,7 @@ export function SearchDialog() {
       { type: 'action', label: 'Import from Google Tasks', icon: 'undo', run: () => useUI.getState().set({ importer: true }) },
       { type: 'action', label: 'Keyboard shortcuts & tips', icon: 'keyboard', run: () => useUI.getState().set({ help: true }) },
     ]
-    if (!words.length) return [...places.slice(0, 3 + Math.min(sortedGroups.length, 5)), ...actions]
+    if (!words.length) return [...places.slice(0, 4 + Math.min(sortedGroups.length, 5)), ...actions]
     const match = (s: string) => words.every((w) => s.toLowerCase().includes(w))
     const found = tasks
       .filter((t) => !t.parentId && match(`${t.title} ${t.notes} ${tasks.filter((s) => s.parentId === t.id).map((s) => s.title).join(' ')}`))
@@ -127,7 +128,8 @@ const SHORTCUTS: [string[], string][] = [
   [['Ctrl', 'K'], 'Search'],
   [['1'], 'Today'],
   [['2'], 'Upcoming'],
-  [['3'], 'Completed'],
+  [['3'], 'Calendar'],
+  [['4'], 'Completed'],
   [['J', 'K'], 'Move down / up through tasks'],
   [['X'], 'Complete the highlighted task'],
   [['E'], 'Open it (or Enter)'],
@@ -186,8 +188,8 @@ export function HelpDialog() {
           </ul>
           <h3 className="mt-5 mb-2 text-xs font-semibold tracking-wider text-ink-3 uppercase">On your phone</h3>
           <ul className="space-y-1.5 text-sm text-ink-2">
-            <li>Swipe a task right to complete it, left to delete it.</li>
-            <li>Swipe on empty space (or from the screen edge) to switch tabs.</li>
+            <li>Swipe left or right anywhere to slide between tabs (Today, Upcoming, Calendar, Done, then your groups).</li>
+            <li>Swipe right on Today to open your lists.</li>
             <li>Press and hold a task to select several, then complete, move or reschedule them together.</li>
             <li>Pull down at the top of a list to sync now.</li>
           </ul>

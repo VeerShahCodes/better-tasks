@@ -52,6 +52,7 @@ interface Task {
   progress: number
   autoProgress: boolean
   completed: boolean
+  reminder?: number | null
 }
 interface Connection {
   user_id: string
@@ -272,6 +273,11 @@ async function buildEvent(conn: Connection, task: Task) {
     status: 'confirmed',
     transparency: 'transparent', // shows as "free", so tasks don't block your schedule
     colorId: task.completed ? '8' : undefined, // grey once done
+    // Your phone's Google Calendar app shows this as a notification.
+    reminders:
+      task.reminder != null && !task.completed
+        ? { useDefault: false, overrides: [{ method: 'popup', minutes: task.reminder }] }
+        : { useDefault: false, overrides: [] },
     extendedProperties: { private: { taskId: task.id } },
   }
 }

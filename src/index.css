@@ -15,8 +15,8 @@
   --ink-3: #9aa1b0;
   --accent: #4f6cf7;
   --accent-ink: #ffffff;
-  --accent-soft: #eef1ff;
-  --accent-text: #3b56e0;
+  --accent-soft: color-mix(in srgb, var(--accent) 11%, white);
+  --accent-text: color-mix(in srgb, var(--accent) 82%, black);
   --danger: #e5484d;
   --danger-soft: #fdecec;
   --success: #22a06b;
@@ -38,10 +38,9 @@
     --ink: #eef0f5;
     --ink-2: #b4bac7;
     --ink-3: #6f7686;
-    --accent: #6d84ff;
-    --accent-ink: #0b0e16;
-    --accent-soft: #1e2440;
-    --accent-text: #93a5ff;
+    --accent-ink: #ffffff;
+    --accent-soft: color-mix(in srgb, var(--accent) 20%, #161a22);
+    --accent-text: color-mix(in srgb, var(--accent) 65%, white);
     --danger: #ff6b6f;
     --danger-soft: #3a1c1f;
     --success: #3ccf8e;
@@ -62,10 +61,9 @@
   --ink: #eef0f5;
   --ink-2: #b4bac7;
   --ink-3: #6f7686;
-  --accent: #6d84ff;
-  --accent-ink: #0b0e16;
-  --accent-soft: #1e2440;
-  --accent-text: #93a5ff;
+  --accent-ink: #ffffff;
+  --accent-soft: color-mix(in srgb, var(--accent) 20%, #161a22);
+  --accent-text: color-mix(in srgb, var(--accent) 65%, white);
   --danger: #ff6b6f;
   --danger-soft: #3a1c1f;
   --success: #3ccf8e;
@@ -172,4 +170,14 @@
 .anim-enter-left { animation: enter-left 0.22s ease-out both; }
 @media (prefers-reduced-motion: reduce) {
   .anim-enter-right, .anim-enter-left { animation: none; }
+}
+
+/* Confetti when Today is cleared */
+@keyframes confetti-fall {
+  0% { transform: translate3d(0, 0, 0) rotate(0); opacity: 1; }
+  100% { transform: translate3d(0, 105vh, 0) rotate(var(--spin)); opacity: 0.9; }
+}
+.confetti { animation: confetti-fall 1.8s cubic-bezier(0.25, 0.6, 0.4, 1) both; }
+@media (prefers-reduced-motion: reduce) {
+  .confetti { display: none; }
 }
