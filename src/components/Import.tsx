@@ -1,8 +1,8 @@
 // "Import" pop-up: bring in Google Tasks, or restore a Better Tasks backup.
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useStore } from '../lib/store'
 import { useUI } from '../lib/ui'
-import { convert, fetchFromGoogle, readTakeout, type GList, type ImportResult } from '../lib/googleImport'
+import { convert, fetchFromGoogle, preloadGoogle, readTakeout, type GList, type ImportResult } from '../lib/googleImport'
 import { Dialog, Icon } from './ui'
 
 export function ImportDialog() {
@@ -14,6 +14,10 @@ export function ImportDialog() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [preview, setPreview] = useState<ImportResult | null>(null)
+
+  useEffect(() => {
+    preloadGoogle()
+  }, [])
 
   function prepare(lists: GList[]) {
     const { groups, tasks } = useStore.getState()
@@ -118,6 +122,16 @@ export function ImportDialog() {
           </>
         ) : (
           <>
+            <p className="text-sm text-ink-2">
+              Found <b>{preview.found.lists}</b> list{preview.found.lists === 1 ? '' : 's'} with <b>{preview.found.tasks}</b> task
+              {preview.found.tasks === 1 ? '' : 's'} ({preview.found.completed} completed).
+            </p>
+            {preview.found.tasks === 0 && (
+              <p className="rounded-xl bg-danger-soft p-3 text-sm text-danger">
+                Google returned no tasks. If you have more than one Google account, go Back and pick the account that has
+                your Google Tasks.
+              </p>
+            )}
             {preview.tasks.length ? (
               <div className="rounded-xl bg-accent-soft p-4 text-sm text-ink">
                 <p className="mb-2 font-medium">Ready to import:</p>

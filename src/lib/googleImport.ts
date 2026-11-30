@@ -56,6 +56,9 @@ function loadGoogleScript(): Promise<GoogleGIS> {
   })
 }
 
+/** Load Google's sign-in script early, so the pop-up opens straight from the click (browsers block late pop-ups). */
+export const preloadGoogle = () => loadGoogleScript().catch(() => {})
+
 /** Opens Google's permission pop-up and returns a short-lived read-only token. */
 async function getToken(): Promise<string> {
   const google = await loadGoogleScript()
@@ -67,7 +70,7 @@ async function getToken(): Promise<string> {
       error_callback: (e) =>
         reject(new Error(e.type === 'popup_closed' ? 'The Google window was closed.' : e.message || 'Google sign-in failed')),
     })
-    client.requestAccessToken({ prompt: 'consent' })
+    client.requestAccessToken({ prompt: 'consent select_account' })
   })
 }
 
@@ -83,6 +86,9 @@ async function getAll<T>(token: string, path: string): Promise<T[]> {
       const body = await res.text()
       if (body.includes('SERVICE_DISABLED') || body.includes('has not been used')) {
         throw new Error('The Google Tasks API is not turned on for this app yet.')
+      }
+      if (res.status === 403 || res.status === 401) {
+        throw new Error('Google did not give permission to read your tasks. Try again and make sure the "See your tasks" box is ticked.')
       }
       throw new Error(`Google said ${res.status}`)
     }
@@ -116,6 +122,8 @@ export interface ImportResult {
   tasks: Task[] // tasks to add
   lists: number
   skipped: number // already imported before
+  /** What Google (or the file) actually contained, before filtering. */
+  found: { lists: number; tasks: number; completed: number }
 }
 
 export function convert(lists: GList[], existing: { groups: Group[]; tasks: Task[] }): ImportResult {
@@ -176,5 +184,12 @@ export function convert(lists: GList[], existing: { groups: Group[]; tasks: Task
     }
   })
 
-  return { groups: newGroups, tasks: newTasks, lists: lists.length, skipped }
+  const all = lists.flatMap((l) => l.items ?? []).filter((t) => !t.deleted)
+  return {
+    groups: newGroups,
+    tasks: newTasks,
+    lists: lists.length,
+    skipped,
+    found: { lists: lists.length, tasks: all.length, completed: all.filter((t) => t.status === 'completed').length },
+  }
 }
