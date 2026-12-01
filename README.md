@@ -19,6 +19,9 @@ A personal task app (PWA) with groups, progress bars, due dates, recurring tasks
 - **Group colours**, light / dark / match-device theme, subtasks with automatic progress, repeating tasks.
 - **Import from Google Tasks** (sidebar, or search "import"): one click with a read-only Google sign-in, or a Google Takeout `Tasks.json` file. Lists become groups (or merge into a group with the same name); re-importing only adds new tasks. Tasks that were already done don't create calendar events.
 - **Swipe between tabs** on your phone: drag left/right anywhere and the next tab slides in (Today → Upcoming → Calendar → Completed → groups); swipe right on Today to open your lists. **Pull down** at the top of a list to sync now.
+- **Your Google Calendar events** (read-only) appear in Today ("Today's plan", in time order), Upcoming and the Calendar tab, next to your tasks. Tap one to open it in Google Calendar. Needs a one-time "Allow" (the card shown in the app) because it reads your other calendars.
+- **End times:** give a task a start and end (editor: Ends 30m/1h/1½h/2h, or type "3-4pm" / "6pm for 1h") and it works like an event, including in Google Calendar.
+- **Gestures:** drag a task card down to close it; swipe the lists panel left to close it; the phone back button closes whatever is open. A row of tab names at the top (phones) shows where you are and where a swipe will take you.
 - **Calendar tab:** month view with dots on days that have tasks; tap a day to see it and add tasks to it.
 - **Reminders:** "Remind me" in a task (needs a due date). Delivered as Google Calendar notifications, so turn on notifications for the Better Tasks calendar in the Google Calendar app.
 - **Stats:** tasks done this week and your day streak, at the top of Completed. Confetti when you finish everything due today.
