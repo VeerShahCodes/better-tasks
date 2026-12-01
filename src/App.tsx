@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { byOrder, useStore } from './lib/store'
+import { byOrder, groupColor, useStore } from './lib/store'
 import { todayStr } from './lib/dates'
 import { buzz, focusQuickAdd, useUI, visibleRows } from './lib/ui'
 import { sync, useSync } from './lib/sync'
+import { loadEvents, useEvents } from './lib/events'
 import type { View } from './lib/types'
 import { Sidebar } from './components/Sidebar'
 import { CompletedView, GroupView, TodayView, UpcomingView } from './components/Views'
@@ -56,6 +57,52 @@ export default function App() {
     }
     useStore.getState().showToast(messages[result] ?? messages.error)
     window.history.replaceState(null, '', window.location.pathname)
+    if (result === 'connected') loadEvents()
+  }, [])
+
+  // Your Google Calendar events: load on start, and again when you come back to the app.
+  const signedIn = useSync((s) => s.status !== 'signed-out')
+  useEffect(() => {
+    if (!signedIn) return
+    loadEvents()
+    const refresh = () => {
+      if (document.visibilityState === 'visible' && Date.now() - useEvents.getState().loadedAt > 5 * 60_000) loadEvents()
+    }
+    window.addEventListener('focus', refresh)
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      window.removeEventListener('focus', refresh)
+      document.removeEventListener('visibilitychange', refresh)
+    }
+  }, [signedIn])
+
+  // Phone back button / back gesture closes whatever is open instead of leaving the app.
+  const editingId = useStore((s) => s.editingId)
+  const selected = useUI((s) => s.selected)
+  const overlayOpen = !!editingId || drawer || search || help || importer || !!selected
+  const pushed = useRef(false)
+  useEffect(() => {
+    if (overlayOpen && !pushed.current) {
+      window.history.pushState({ overlay: true }, '')
+      pushed.current = true
+    } else if (!overlayOpen && pushed.current) {
+      pushed.current = false
+      window.history.back()
+    }
+  }, [overlayOpen])
+  useEffect(() => {
+    const onPop = () => {
+      if (!pushed.current) return
+      pushed.current = false
+      const ui = useUI.getState()
+      const st = useStore.getState()
+      if (st.editingId) st.openTask(null)
+      else if (ui.search || ui.help || ui.importer) ui.set({ search: false, help: false, importer: false })
+      else if (ui.drawer) ui.set({ drawer: false })
+      else if (ui.selected) ui.clearSelect()
+    }
+    window.addEventListener('popstate', onPop)
+    return () => window.removeEventListener('popstate', onPop)
   }, [])
 
   // Keyboard shortcuts
@@ -142,14 +189,7 @@ export default function App() {
       </aside>
 
       {/* Sidebar: slide-in drawer on phones */}
-      {drawer && (
-        <div className="fixed inset-0 z-40 md:hidden">
-          <div className="anim-fade absolute inset-0 bg-overlay" onClick={() => setUI({ drawer: false })} />
-          <aside className="anim-rise absolute inset-y-0 left-0 w-[82%] max-w-80 border-r border-line bg-surface shadow-pop">
-            <Sidebar onNavigate={() => setUI({ drawer: false })} />
-          </aside>
-        </div>
-      )}
+      {drawer && <Drawer />}
 
       <main className="flex min-w-0 flex-1 flex-col">
         <Pager />
@@ -272,6 +312,14 @@ function Pager() {
   const puller = useRef<HTMLDivElement>(null)
   const settling = useRef(false)
   const [peek, setPeek] = useState<-1 | 0 | 1>(0)
+  const [aim, setAim] = useState<-1 | 0 | 1>(0)
+  const aimRef = useRef<-1 | 0 | 1>(0)
+  const aimAt = (a: -1 | 0 | 1) => {
+    if (aimRef.current !== a) {
+      aimRef.current = a
+      setAim(a)
+    }
+  }
   const [refreshing, setRefreshing] = useState(false)
   const g = useRef<{
     x: number
@@ -307,9 +355,11 @@ function Pager() {
   }, [idx])
 
   return (
+    <div className="flex min-h-0 flex-1 flex-col">
+    <TabStrip order={order} idx={idx} aim={aim} />
     <div
       ref={box}
-      className="relative flex-1 overflow-hidden"
+      className="relative min-h-0 flex-1 overflow-hidden"
       style={{ touchAction: 'pan-y' }}
       onTouchStart={(e) => {
         const t = e.target as HTMLElement
@@ -345,6 +395,8 @@ function Pager() {
           const hasNext = !!order[idx + dir]
           if (hasNext && peek !== dir) setPeek(dir)
           setTrack(hasNext ? s.dx : s.dx * 0.25, false)
+          const width = box.current?.clientWidth ?? window.innerWidth
+          aimAt(hasNext && Math.abs(s.dx) > width * 0.28 ? dir : 0)
           const dt = e.timeStamp - s.lastT
           if (dt > 0) s.v = (x - s.lastX) / dt
           s.lastX = x
@@ -356,6 +408,7 @@ function Pager() {
         const s = g.current
         g.current = null
         if (!s) return
+        aimAt(0)
         if (s.mode === 'h') {
           const width = box.current?.clientWidth ?? window.innerWidth
           const dir = s.dx < 0 ? 1 : -1
@@ -412,6 +465,112 @@ function Pager() {
           </div>
         )}
       </div>
+    </div>
+    </div>
+  )
+}
+
+/** Names of all tabs along the top (phones), so you can see where a swipe will take you. */
+function TabStrip({ order, idx, aim }: { order: View[]; idx: number; aim: -1 | 0 | 1 }) {
+  const groups = useStore((s) => s.groups)
+  const setView = useStore((s) => s.setView)
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const strip = ref.current
+    const el = strip?.querySelector<HTMLElement>('[data-active=true]')
+    if (strip && el) strip.scrollTo({ left: el.offsetLeft - strip.clientWidth / 2 + el.clientWidth / 2, behavior: 'smooth' })
+  }, [idx])
+  const names: Record<string, string> = { today: 'Today', upcoming: 'Upcoming', calendar: 'Calendar', completed: 'Done' }
+  return (
+    <div
+      ref={ref}
+      data-no-swipe
+      className="no-scrollbar flex shrink-0 gap-1.5 overflow-x-auto border-b border-line bg-surface/90 px-3 pt-[max(0.6rem,env(safe-area-inset-top))] pb-2 backdrop-blur-lg md:hidden"
+    >
+      {order.map((v, i) => {
+        const g = v.kind === 'group' ? groups.find((x) => x.id === v.id) : undefined
+        const active = i === idx
+        const target = aim !== 0 && i === idx + aim
+        return (
+          <button
+            key={v.kind === 'group' ? v.id : v.kind}
+            type="button"
+            data-active={active}
+            onClick={() => setView(v)}
+            className={`flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-sm transition-all ${
+              active
+                ? 'bg-accent font-medium text-accent-ink'
+                : target
+                  ? 'bg-accent-soft font-medium text-accent-text ring-2 ring-accent'
+                  : 'bg-surface-2 text-ink-2'
+            }`}
+          >
+            {g && <span className="size-2 rounded-full" style={{ background: active ? 'currentColor' : groupColor(g) }} />}
+            {g ? g.name : names[v.kind]}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+/** The lists drawer on phones. Swipe it left (or tap outside) to close. */
+function Drawer() {
+  const setUI = useUI((s) => s.set)
+  const panel = useRef<HTMLElement>(null)
+  const shade = useRef<HTMLDivElement>(null)
+  const g = useRef<{ x: number; y: number; dx: number; mode: '' | 'h' | 'none'; lastX: number; lastT: number; v: number } | null>(null)
+  const close = () => setUI({ drawer: false })
+  const place = (x: number, animate: boolean) => {
+    const p = panel.current
+    if (!p) return
+    p.style.transition = animate ? 'transform .22s ease-out' : 'none'
+    p.style.transform = x ? `translateX(${x}px)` : ''
+    if (shade.current) {
+      shade.current.style.transition = animate ? 'opacity .22s' : 'none'
+      shade.current.style.opacity = String(Math.max(0, 1 + x / (p.clientWidth || 300)))
+    }
+  }
+  return (
+    <div
+      className="fixed inset-0 z-40 md:hidden"
+      onTouchStart={(e) => {
+        const x = e.touches[0].clientX
+        g.current = { x, y: e.touches[0].clientY, dx: 0, mode: '', lastX: x, lastT: e.timeStamp, v: 0 }
+      }}
+      onTouchMove={(e) => {
+        const s = g.current
+        if (!s) return
+        const x = e.touches[0].clientX
+        s.dx = x - s.x
+        const dy = e.touches[0].clientY - s.y
+        if (!s.mode) {
+          if (Math.abs(s.dx) > 10 && Math.abs(s.dx) > Math.abs(dy)) s.mode = 'h'
+          else if (Math.abs(dy) > 10) s.mode = 'none'
+        }
+        if (s.mode === 'h') {
+          place(Math.min(0, s.dx), false)
+          const dt = e.timeStamp - s.lastT
+          if (dt > 0) s.v = (x - s.lastX) / dt
+          s.lastX = x
+          s.lastT = e.timeStamp
+        }
+      }}
+      onTouchEnd={() => {
+        const s = g.current
+        g.current = null
+        if (!s || s.mode !== 'h') return
+        const width = panel.current?.clientWidth ?? 300
+        if (s.dx < -width * 0.3 || s.v < -0.45) {
+          place(-width, true)
+          setTimeout(close, 200)
+        } else place(0, true)
+      }}
+    >
+      <div ref={shade} className="anim-fade absolute inset-0 bg-overlay" onClick={close} />
+      <aside ref={panel} className="anim-drawer absolute inset-y-0 left-0 w-[82%] max-w-80 border-r border-line bg-surface shadow-pop">
+        <Sidebar onNavigate={close} />
+      </aside>
     </div>
   )
 }

@@ -181,3 +181,17 @@
 @media (prefers-reduced-motion: reduce) {
   .confetti { display: none; }
 }
+
+/* Lists drawer slides in from the left */
+@keyframes drawer-in {
+  from { transform: translateX(-100%); }
+  to { transform: none; }
+}
+.anim-drawer { animation: drawer-in 0.24s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@media (prefers-reduced-motion: reduce) {
+  .anim-drawer { animation: none; }
+}
+
+/* Horizontal strips without a visible scrollbar */
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }

@@ -1,5 +1,5 @@
 // The panel that opens when you tap a task. Changes save instantly.
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { addDays, nextMonday } from 'date-fns'
 import { byOrder, effectiveProgress, groupColor, subtasksOf, useStore } from '../lib/store'
 import { WEEKDAY_LETTERS, describeRecurrence, formatDue, toDateStr, todayStr } from '../lib/dates'
@@ -21,13 +21,94 @@ export function TaskEditor() {
     return () => window.removeEventListener('keydown', onKey)
   })
 
+  // Drag the card down (phone) or to the right (bigger screens) to close it.
+  const sheet = useRef<HTMLDivElement>(null)
+  const shade = useRef<HTMLDivElement>(null)
+  const g = useRef<{
+    x: number
+    y: number
+    d: number
+    mode: '' | 'drag' | 'none'
+    canDrag: boolean
+    last: number
+    lastT: number
+    v: number
+  } | null>(null)
+  const side = () => window.innerWidth >= 768
+  const place = (d: number, animate: boolean) => {
+    const el = sheet.current
+    if (!el) return
+    el.style.transition = animate ? 'transform .22s ease-out' : 'none'
+    el.style.transform = d ? (side() ? `translateX(${d}px)` : `translateY(${d}px)`) : ''
+    if (shade.current) {
+      const size = side() ? el.clientWidth : el.clientHeight
+      shade.current.style.transition = animate ? 'opacity .22s' : 'none'
+      shade.current.style.opacity = String(Math.max(0, 1 - d / (size || 400)))
+    }
+  }
+
   if (!task) return null
   return (
     <div className="fixed inset-0 z-50">
-      <div className="anim-fade absolute inset-0 bg-overlay" onClick={close} />
+      <div ref={shade} className="anim-fade absolute inset-0 bg-overlay" onClick={close} />
       {/* Bottom sheet on phones, side panel on bigger screens */}
-      <div className="anim-sheet absolute inset-x-0 bottom-0 flex max-h-[92dvh] flex-col rounded-t-3xl border-t border-line bg-surface shadow-pop md:inset-y-0 md:right-0 md:left-auto md:max-h-none md:w-[460px] md:rounded-none md:border-t-0 md:border-l">
-        <div className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-surface-3 md:hidden" />
+      <div
+        ref={sheet}
+        onTouchStart={(e) => {
+          const t = e.target as HTMLElement
+          if (t.closest('input,textarea,select')) return
+          const body = sheet.current?.querySelector<HTMLElement>('[data-sheet-body]')
+          const inBody = !!body?.contains(t)
+          const y = e.touches[0].clientY
+          g.current = {
+            x: e.touches[0].clientX,
+            y,
+            d: 0,
+            mode: '',
+            // In the scrolling part, only drag down when it's already scrolled to the top.
+            canDrag: side() || !inBody || (body?.scrollTop ?? 0) <= 0,
+            last: side() ? e.touches[0].clientX : y,
+            lastT: e.timeStamp,
+            v: 0,
+          }
+        }}
+        onTouchMove={(e) => {
+          const s = g.current
+          if (!s) return
+          const dx = e.touches[0].clientX - s.x
+          const dy = e.touches[0].clientY - s.y
+          const along = side() ? dx : dy
+          const across = side() ? dy : dx
+          if (!s.mode) {
+            if (s.canDrag && along > 8 && along > Math.abs(across)) s.mode = 'drag'
+            else if (Math.abs(dx) > 8 || Math.abs(dy) > 8) s.mode = 'none'
+          }
+          if (s.mode === 'drag') {
+            s.d = Math.max(0, along)
+            place(s.d, false)
+            const pos = side() ? e.touches[0].clientX : e.touches[0].clientY
+            const dt = e.timeStamp - s.lastT
+            if (dt > 0) s.v = (pos - s.last) / dt
+            s.last = pos
+            s.lastT = e.timeStamp
+          }
+        }}
+        onTouchEnd={() => {
+          const s = g.current
+          g.current = null
+          if (!s || s.mode !== 'drag') return
+          const el = sheet.current
+          const size = (side() ? el?.clientWidth : el?.clientHeight) ?? 400
+          if (s.d > Math.min(140, size * 0.3) || s.v > 0.5) {
+            place(size, true)
+            setTimeout(close, 200)
+          } else place(0, true)
+        }}
+        className="anim-sheet absolute inset-x-0 bottom-0 flex max-h-[92dvh] flex-col rounded-t-3xl border-t border-line bg-surface shadow-pop md:inset-y-0 md:right-0 md:left-auto md:max-h-none md:w-[460px] md:rounded-none md:border-t-0 md:border-l"
+      >
+        <div className="flex shrink-0 justify-center pt-2 pb-1 md:hidden">
+          <div className="h-1.5 w-10 rounded-full bg-surface-3" />
+        </div>
         <EditorBody key={task.id} task={task} onClose={close} />
       </div>
     </div>
@@ -80,7 +161,8 @@ function EditorBody({ task, onClose }: { task: Task; onClose: () => void }) {
   const today = todayStr()
   const tomorrow = toDateStr(addDays(new Date(), 1))
   const monday = toDateStr(nextMonday(new Date()))
-  const setDate = (d: string | null) => update({ dueDate: d, ...(d ? {} : { dueTime: null, recurrence: null }) })
+  const setDate = (d: string | null) =>
+    update({ dueDate: d, ...(d ? {} : { dueTime: null, endTime: null, recurrence: null, reminder: null }) })
 
   return (
     <>
@@ -139,7 +221,7 @@ function EditorBody({ task, onClose }: { task: Task; onClose: () => void }) {
         </button>
       </div>
 
-      <div className="flex-1 space-y-6 overflow-y-auto px-5 pt-2 pb-6">
+      <div data-sheet-body className="flex-1 space-y-6 overflow-y-auto overscroll-contain px-5 pt-2 pb-6">
         <div className="flex items-start gap-3">
           <div className="pt-1.5">
             <Checkbox checked={task.completed} onChange={() => toggleComplete(task.id)} priority={priority} />
@@ -187,15 +269,17 @@ function EditorBody({ task, onClose }: { task: Task; onClose: () => void }) {
               type="time"
               value={task.dueTime ?? ''}
               disabled={!task.dueDate}
-              onChange={(e) => update({ dueTime: e.target.value || null })}
+              onChange={(e) => update({ dueTime: e.target.value || null, ...(e.target.value ? {} : { endTime: null }) })}
               className={`${input} w-32 disabled:opacity-40`}
+              aria-label="Start time"
             />
           </div>
+          {task.dueTime && <EndTimePicker task={task} update={update} />}
           {task.dueDate && (
             <p className="mt-1.5 text-sm text-ink-3">
-              {formatDue(task.dueDate, task.dueTime).label}
+              {formatDue(task.dueDate, task.dueTime, task.endTime).label}
               {task.dueTime && (
-                <button type="button" onClick={() => update({ dueTime: null })} className="ml-2 hover:text-ink-2">
+                <button type="button" onClick={() => update({ dueTime: null, endTime: null })} className="ml-2 hover:text-ink-2">
                   · remove time
                 </button>
               )}
@@ -497,6 +581,52 @@ function NoteLinks({ notes }: { notes: string }) {
           </a>
         )
       })}
+    </div>
+  )
+}
+
+// ---- End time (makes a task work like an event) ----
+const addMinutes = (hhmm: string, mins: number) => {
+  const [h, m] = hhmm.split(':').map(Number)
+  const t = Math.min(23 * 60 + 59, h * 60 + m + mins)
+  return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`
+}
+
+function EndTimePicker({ task, update }: { task: Task; update: (p: Partial<Task>) => void }) {
+  const start = task.dueTime!
+  const end = task.endTime ?? ''
+  const bad = !!end && end <= start
+  return (
+    <div className="mt-2.5">
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="mr-1 text-sm text-ink-3">Ends</span>
+        {[
+          [30, '30m'],
+          [60, '1h'],
+          [90, '1½h'],
+          [120, '2h'],
+        ].map(([mins, label]) => {
+          const value = addMinutes(start, mins as number)
+          return (
+            <Chip key={label} active={end === value} onClick={() => update({ endTime: value })}>
+              {label}
+            </Chip>
+          )
+        })}
+        <input
+          type="time"
+          value={end}
+          onChange={(e) => update({ endTime: e.target.value || null })}
+          className={`${input.replace('w-full ', '')} w-36 py-1.5 ${bad ? 'border-danger' : ''}`}
+          aria-label="End time"
+        />
+        {end && (
+          <button type="button" onClick={() => update({ endTime: null })} className="text-sm text-ink-3 hover:text-ink-2">
+            Clear
+          </button>
+        )}
+      </div>
+      {bad && <p className="mt-1 text-xs text-danger">The end time is before the start time.</p>}
     </div>
   )
 }

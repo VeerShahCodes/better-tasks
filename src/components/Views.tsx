@@ -7,12 +7,14 @@ import { QuickAdd } from './QuickAdd'
 import { TaskRow } from './TaskRow'
 import { Icon, Menu, ProgressRing, SortableList, type IconName } from './ui'
 import { Confetti, StatsCard } from './Fun'
+import { DayAgenda, EventsPermissionCard } from './Events'
+import { eventsByDay, useEvents } from '../lib/events'
 import { buzz, useUI } from '../lib/ui'
 
 /** Page layout: scrolling content with the quick-add bar stuck to the bottom. */
 export function Page({ header, children, quickAdd }: { header: ReactNode; children: ReactNode; quickAdd?: ReactNode }) {
   return (
-    <div className="mx-auto flex min-h-full max-w-2xl flex-col px-4 pt-[max(1.25rem,env(safe-area-inset-top))] md:px-6 md:pt-10">
+    <div className="mx-auto flex min-h-full max-w-2xl flex-col px-4 pt-5 md:px-6 md:pt-10">
       {header}
       <div className="flex-1 pb-6">{children}</div>
       {quickAdd && (
@@ -138,6 +140,8 @@ export function TodayView() {
   const total = active.length + doneToday.length
   const pct = total ? Math.round((100 * doneToday.length) / total) : 0
   const firstGroup = [...groups].sort(byOrder)[0]
+  const events = useEvents((s) => s.events)
+  const todayEvents = eventsByDay(events).get(today) ?? []
 
   // Confetti when you finish the last task due today.
   const [fire, setFire] = useState(0)
@@ -181,6 +185,7 @@ export function TodayView() {
       }
       quickAdd={firstGroup && <QuickAdd key="today" groupId={firstGroup.id} defaultDue={today} pickGroup />}
     >
+      <EventsPermissionCard />
       {overdue.length > 0 && (
         <Section
           title="Overdue"
@@ -201,14 +206,12 @@ export function TodayView() {
           ))}
         </Section>
       )}
-      {dueToday.length > 0 && (
-        <Section title="Due today" count={dueToday.length}>
-          {dueToday.map((t) => (
-            <TaskRow key={t.id} task={t} showGroup showDate={!!t.dueTime} />
-          ))}
+      {(dueToday.length > 0 || todayEvents.length > 0) && (
+        <Section title="Today's plan" count={dueToday.length + todayEvents.length}>
+          <DayAgenda day={today} tasks={dueToday} events={todayEvents} />
         </Section>
       )}
-      {!active.length && (
+      {!active.length && !todayEvents.length && (
         <Empty
           icon="sparkle"
           title={doneToday.length ? 'All done for today!' : 'Nothing due today'}
@@ -242,6 +245,11 @@ export function UpcomingView() {
   for (const t of future.filter((t) => t.dueDate! <= soonEnd)) {
     days.set(t.dueDate!, [...(days.get(t.dueDate!) ?? []), t])
   }
+  // Add days that only have calendar events, then sort by date.
+  const events = useEvents((s) => s.events)
+  const evByDay = eventsByDay(events)
+  for (const d of evByDay.keys()) if (d > today && d <= soonEnd && !days.has(d)) days.set(d, [])
+  const dayList = [...days.entries()].sort(([a], [b]) => a.localeCompare(b))
   const later = future.filter((t) => t.dueDate! > soonEnd)
   const tomorrow = toDateStr(addDays(new Date(), 1))
 
@@ -260,12 +268,12 @@ export function UpcomingView() {
       header={<Header title="Upcoming" subtitle="Everything that's due after today" />}
       quickAdd={firstGroup && <QuickAdd key="upcoming" groupId={firstGroup.id} defaultDue={tomorrow} pickGroup />}
     >
-      {!future.length && <Empty icon="upcoming" title="Nothing coming up" text="Tasks with a future due date show up here." />}
-      {[...days.entries()].map(([date, list]) => (
-        <Section key={date} title={label(date)} count={list.length}>
-          {list.map((t) => (
-            <TaskRow key={t.id} task={t} showGroup showDate={!!t.dueTime} />
-          ))}
+      {!dayList.length && !later.length && (
+        <Empty icon="upcoming" title="Nothing coming up" text="Tasks with a future due date, and your calendar events, show up here." />
+      )}
+      {dayList.map(([date, list]) => (
+        <Section key={date} title={label(date)} count={list.length + (evByDay.get(date)?.length ?? 0)}>
+          <DayAgenda day={date} tasks={list} events={evByDay.get(date) ?? []} />
         </Section>
       ))}
       {later.length > 0 && (

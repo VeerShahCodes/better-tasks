@@ -176,7 +176,7 @@ export const useStore = create<State>()(
 
         setDue: (id, dueDate) => {
           snapshot()
-          get().updateTask(id, { dueDate, ...(dueDate ? {} : { dueTime: null, recurrence: null }) })
+          get().updateTask(id, { dueDate, ...(dueDate ? {} : { dueTime: null, endTime: null, recurrence: null }) })
           get().showToast(dueDate ? `Moved to ${formatDue(dueDate, null).label}` : 'Date removed', true)
         },
 

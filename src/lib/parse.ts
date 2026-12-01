@@ -9,6 +9,7 @@ export interface Parsed {
   title: string
   dueDate: string | null
   dueTime: string | null
+  endTime: string | null
   recurrence: Recurrence | null
   priority: Priority
   groupId: string | null
@@ -45,7 +46,7 @@ const niceTime = (h: number, m: number) =>
 
 export function parseQuickAdd(input: string, groups: Group[]): Parsed {
   let text = ` ${input} `
-  const out: Parsed = { title: '', dueDate: null, dueTime: null, recurrence: null, priority: 0, groupId: null, found: [] }
+  const out: Parsed = { title: '', dueDate: null, dueTime: null, endTime: null, recurrence: null, priority: 0, groupId: null, found: [] }
   let date = null as Date | null
 
   // Find a pattern, run `fn` on the match, and cut it out of the text.
@@ -90,9 +91,27 @@ export function parseQuickAdd(input: string, groups: Group[]): Parsed {
     out.recurrence = { freq: w === 'annually' ? 'yearly' : (w as Recurrence['freq']), interval: 1 }
   })
 
-  // Times: 3pm, 3:30pm, at 15:00, at 3, noon, tonight
+  // Time ranges: 3-4pm, 3:30pm-5, 9am to 11am, 14:00-15:30
   let time = null as [number, number] | null
-  take(/\s(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm|a|p)(?=\s)/i, (m) => {
+  let end = null as [number, number] | null
+  take(/\s(?:from\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm|a|p)?\s*(?:-|–|to|until)\s*(\d{1,2})(?::(\d{2}))?\s*(am|pm|a|p)?(?=\s)/i, (m) => {
+    const ap1 = m[3]?.toLowerCase()[0]
+    const ap2 = m[6]?.toLowerCase()[0]
+    if (!ap1 && !ap2 && !m[2] && !m[5]) return false // "3-4" alone is too vague
+    const to24 = (h: number, ap?: string) => (ap ? (h % 12) + (ap === 'p' ? 12 : 0) : h)
+    let h2 = to24(Number(m[4]), ap2)
+    let h1 = to24(Number(m[1]), ap1 ?? ap2)
+    if (!ap1 && ap2 && h1 > h2) h1 -= 12 // "11-1pm" means 11am to 1pm
+    if (!ap1 && !ap2 && h2 < h1) h2 += 12
+    const m1 = Number(m[2] || 0)
+    const m2 = Number(m[5] || 0)
+    if (h1 < 0 || h1 > 23 || h2 > 23 || m1 > 59 || m2 > 59 || h2 * 60 + m2 <= h1 * 60 + m1) return false
+    time = [h1, m1]
+    end = [h2, m2]
+  })
+
+  // Times: 3pm, 3:30pm, at 15:00, at 3, noon, tonight
+  if (!time) take(/\s(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm|a|p)(?=\s)/i, (m) => {
     let h = Number(m[1]) % 12
     if (m[3].toLowerCase().startsWith('p')) h += 12
     const min = Number(m[2] || 0)
@@ -113,6 +132,17 @@ export function parseQuickAdd(input: string, groups: Group[]): Parsed {
     })
   }
   if (!time) take(/\s(?:at\s+)?noon(?=\s)/i, () => void (time = [12, 0]))
+
+  // Length: "for 1h", "for 90 min", "for 2 hours"
+  if (time && !end) {
+    take(/\sfor\s+(\d+(?:\.\d+)?)\s*(h|hr|hrs|hour|hours|m|min|mins|minutes)(?=\s)/i, (m) => {
+      const mins = Math.round(Number(m[1]) * (m[2].toLowerCase().startsWith('h') ? 60 : 1))
+      const [h, mm] = time as [number, number]
+      const total = h * 60 + mm + mins
+      if (!mins || total >= 24 * 60) return false
+      end = [Math.floor(total / 60), total % 60]
+    })
+  }
 
   // Dates
   const today = startOfToday()
@@ -196,7 +226,9 @@ export function parseQuickAdd(input: string, groups: Group[]): Parsed {
   if (time) {
     const [h, m] = time as [number, number]
     out.dueTime = fmtTime(h, m)
-    out.found.splice(date ? 1 : 0, 0, { kind: 'time', label: niceTime(h, m) })
+    const e = end as [number, number] | null
+    if (e) out.endTime = fmtTime(e[0], e[1])
+    out.found.splice(date ? 1 : 0, 0, { kind: 'time', label: e ? `${niceTime(h, m)}–${niceTime(e[0], e[1])}` : niceTime(h, m) })
   }
   if (out.recurrence) {
     const r = out.recurrence

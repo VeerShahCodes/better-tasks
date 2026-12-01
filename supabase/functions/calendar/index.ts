@@ -6,6 +6,7 @@
 //   POST {action:'connect'}     from the app: returns the Google sign-in URL
 //   GET  ?code=...&state=...    Google sends you back here after you allow access
 //   POST {action:'sync'}        from the database trigger whenever a task changes
+//   POST {action:'events'}      from the app: your Google Calendar events in a date range
 //   POST {action:'resync' | 'disconnect'}  from the app
 //
 // Needs two secrets (Edge Functions -> Secrets): GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET.
@@ -14,8 +15,10 @@ import { createClient } from 'jsr:@supabase/supabase-js@2'
 const PROJECT_URL = 'https://vyezanzvvxqpjeagnizg.supabase.co'
 const REDIRECT_URI = `${PROJECT_URL}/functions/v1/calendar`
 const APP_URLS = ['https://better-tasks-ten.vercel.app', 'http://localhost:5173']
-// Only lets the app see and manage calendars it created itself.
+// Manage only the calendar the app created itself...
 const SCOPE = 'https://www.googleapis.com/auth/calendar.app.created'
+// ...and read (never change) your other calendars, so the app can show your events.
+const READ_SCOPE = 'https://www.googleapis.com/auth/calendar.readonly'
 
 // Server-side key (provided automatically by Supabase; never sent to the app).
 function serverKey(): string {
@@ -53,6 +56,7 @@ interface Task {
   autoProgress: boolean
   completed: boolean
   reminder?: number | null
+  endTime?: string | null
 }
 interface Connection {
   user_id: string
@@ -82,6 +86,7 @@ Deno.serve(async (req) => {
     if (!user) return json({ error: 'Not signed in' }, 401)
     if (body.action === 'connect') return json({ url: await startConnect(user.id, body) })
     if (body.action === 'resync') return json(await syncAll(user.id))
+    if (body.action === 'events') return json(await listEvents(user.id, body.timeMin, body.timeMax))
     if (body.action === 'disconnect') {
       await admin.from('google_connections').delete().eq('user_id', user.id)
       return json({ ok: true })
@@ -115,7 +120,8 @@ async function startConnect(userId: string, body: { returnTo?: string; timeZone?
     client_id: CLIENT_ID,
     redirect_uri: REDIRECT_URI,
     response_type: 'code',
-    scope: SCOPE,
+    scope: `${SCOPE} ${READ_SCOPE}`,
+    include_granted_scopes: 'true',
     access_type: 'offline', // gives a refresh token, so syncing works while you're away
     prompt: 'consent',
     state,
@@ -268,7 +274,13 @@ async function buildEvent(conn: Connection, task: Task) {
     description: lines.join('\n'),
     start: timed ? { dateTime: `${date}T${task.dueTime}:00`, timeZone: conn.time_zone } : { date },
     end: timed
-      ? { dateTime: plusMinutes(date, task.dueTime!, 30), timeZone: conn.time_zone }
+      ? {
+          dateTime:
+            task.endTime && task.endTime > task.dueTime!
+              ? `${date}T${task.endTime}:00`
+              : plusMinutes(date, task.dueTime!, 30),
+          timeZone: conn.time_zone,
+        }
       : { date: nextDay(date) },
     status: 'confirmed',
     transparency: 'transparent', // shows as "free", so tasks don't block your schedule
@@ -359,4 +371,58 @@ async function syncAll(userId: string) {
   } while (pageToken)
 
   return { ok: true, synced: keep.size, removed }
+}
+
+// ---------------- Reading your Google Calendar ----------------
+interface CalEvent {
+  id: string
+  calendar: string
+  color: string
+  title: string
+  start: string // 'yyyy-mm-dd' (all-day) or an ISO date-time
+  end: string
+  allDay: boolean
+  location: string
+  link: string
+}
+
+/** Events from all the calendars you have switched on in Google Calendar (except Better Tasks). */
+async function listEvents(userId: string, timeMin: string, timeMax: string) {
+  const conn = await getConnection(userId)
+  if (!conn) return { status: 'off', events: [] }
+
+  // Did you allow reading your calendars? (Older connections only allowed the Better Tasks calendar.)
+  const info = await fetch(`https://oauth2.googleapis.com/tokeninfo?access_token=${await accessToken(conn)}`)
+  const scopes = info.ok ? String((await info.json()).scope ?? '') : ''
+  if (!scopes.includes(READ_SCOPE)) return { status: 'needs-permission', events: [] }
+
+  const listRes = await gapi(conn, 'GET', '/users/me/calendarList?maxResults=250')
+  if (!listRes.ok) throw new Error(`Could not list calendars (${listRes.status})`)
+  const calendars = ((await listRes.json()).items ?? []).filter(
+    (c: { id: string; selected?: boolean; hidden?: boolean }) => c.id !== conn.calendar_id && c.selected !== false && !c.hidden,
+  )
+
+  const events: CalEvent[] = []
+  await Promise.all(
+    calendars.map(async (c: { id: string; summary?: string; summaryOverride?: string; backgroundColor?: string }) => {
+      const q = new URLSearchParams({ timeMin, timeMax, singleEvents: 'true', orderBy: 'startTime', maxResults: '500' })
+      const res = await gapi(conn, 'GET', `/calendars/${encodeURIComponent(c.id)}/events?${q}`)
+      if (!res.ok) return
+      for (const e of (await res.json()).items ?? []) {
+        if (e.status === 'cancelled') continue
+        events.push({
+          id: `${c.id}:${e.id}`,
+          calendar: c.summaryOverride ?? c.summary ?? 'Calendar',
+          color: c.backgroundColor ?? '#64748b',
+          title: e.summary ?? '(No title)',
+          start: e.start?.dateTime ?? e.start?.date,
+          end: e.end?.dateTime ?? e.end?.date,
+          allDay: !!e.start?.date,
+          location: e.location ?? '',
+          link: e.htmlLink ?? '',
+        })
+      }
+    }),
+  )
+  return { status: 'ok', events }
 }

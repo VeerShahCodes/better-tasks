@@ -48,6 +48,7 @@ export function QuickAdd({
       title: name,
       dueDate: finalDue,
       dueTime: useParsed ? parsed.dueTime : null,
+      endTime: useParsed ? parsed.endTime : null,
       recurrence: useParsed ? parsed.recurrence : null,
       priority: useParsed ? parsed.priority : 0,
     })

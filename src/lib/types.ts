@@ -31,6 +31,8 @@ export interface Task {
   notes: string
   dueDate: string | null // 'yyyy-MM-dd'
   dueTime: string | null // 'HH:mm'
+  /** Optional end time on the same day ('HH:mm'), so a task can work like an event. */
+  endTime?: string | null
   progress: number // 0-100, set by hand
   autoProgress: boolean // true = compute progress from subtasks
   completed: boolean

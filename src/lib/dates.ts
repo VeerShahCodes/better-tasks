@@ -49,8 +49,17 @@ export function nextOccurrence(from: string, r: Recurrence): string {
 
 export type DueTone = 'overdue' | 'today' | 'normal'
 
+/** "3:00 PM", or "3:00 – 4:30 PM" when there's an end time. */
+export function formatTimeRange(date: string, start: string, end?: string | null) {
+  const s = parseISO(`${date}T${start}`)
+  if (!end || end <= start) return format(s, 'h:mm a')
+  const e = parseISO(`${date}T${end}`)
+  const samePeriod = format(s, 'a') === format(e, 'a')
+  return `${format(s, samePeriod ? 'h:mm' : 'h:mm a')} – ${format(e, 'h:mm a')}`
+}
+
 /** Friendly label for a due date, e.g. "Today, 3:00 PM" or "Fri" or "Dec 4". */
-export function formatDue(date: string, time: string | null): { label: string; tone: DueTone } {
+export function formatDue(date: string, time: string | null, end?: string | null): { label: string; tone: DueTone } {
   const d = parseISO(date)
   const now = new Date()
   const diff = differenceInCalendarDays(d, now)
@@ -60,7 +69,7 @@ export function formatDue(date: string, time: string | null): { label: string; t
   else if (diff === -1) label = 'Yesterday'
   else if (diff > 1 && diff < 7) label = format(d, 'EEEE')
   else label = format(d, d.getFullYear() === now.getFullYear() ? 'MMM d' : 'MMM d, yyyy')
-  if (time) label += ', ' + format(parseISO(`${date}T${time}`), 'h:mm a')
+  if (time) label += ', ' + formatTimeRange(date, time, end)
   return { label, tone: diff < 0 ? 'overdue' : diff === 0 ? 'today' : 'normal' }
 }
 

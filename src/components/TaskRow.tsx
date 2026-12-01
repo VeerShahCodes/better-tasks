@@ -42,7 +42,7 @@ export function TaskRow({
   const [leaving, setLeaving] = useState(false)
   const subs = subtasksOf(tasks, task.id)
   const progress = effectiveProgress(task, tasks)
-  const due = task.dueDate ? formatDue(task.dueDate, task.dueTime) : null
+  const due = task.dueDate ? formatDue(task.dueDate, task.dueTime, task.endTime) : null
   const showBar = !task.completed && (progress > 0 || (task.autoProgress && subs.length > 0))
   const gIndex = groups.findIndex((g) => g.id === task.groupId)
   const group = groups[gIndex]

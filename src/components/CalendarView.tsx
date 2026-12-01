@@ -1,5 +1,5 @@
 // Month calendar: see what's due on each day, tap a day to see and add tasks.
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   addDays,
   addMonths,
@@ -16,8 +16,9 @@ import { toDateStr, todayStr } from '../lib/dates'
 import type { Task } from '../lib/types'
 import { Empty, Header, Page, Section } from './Views'
 import { QuickAdd } from './QuickAdd'
-import { TaskRow } from './TaskRow'
 import { Icon } from './ui'
+import { ensureRange, eventsByDay, useEvents } from '../lib/events'
+import { DayAgenda, EventsPermissionCard } from './Events'
 
 export function CalendarView() {
   const tasks = useStore((s) => s.tasks)
@@ -39,7 +40,17 @@ export function CalendarView() {
   const days: Date[] = []
   for (let d = first; d <= last; d = addDays(d, 1)) days.push(d)
 
+  // Your Google Calendar events for the visible weeks.
+  const events = useEvents((s) => s.events)
+  const evByDay = useMemo(() => eventsByDay(events), [events])
+  const monthKey = toDateStr(month)
+  useEffect(() => {
+    ensureRange(startOfWeek(startOfMonth(month)), endOfWeek(endOfMonth(month)))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [monthKey])
+
   const dayTasks = byDay.get(selected) ?? []
+  const dayEvents = evByDay.get(selected) ?? []
   const open = dayTasks.filter((t) => !t.completed).sort(byPriority)
   const done = dayTasks.filter((t) => t.completed)
 
@@ -85,6 +96,7 @@ export function CalendarView() {
       }
       quickAdd={firstGroup && <QuickAdd key={selected} groupId={firstGroup.id} defaultDue={selected} pickGroup />}
     >
+      <EventsPermissionCard />
       <div className="mb-6 rounded-2xl border border-line bg-surface p-2 shadow-card" data-no-swipe>
         <div className="grid grid-cols-7 pb-1 text-center text-[11px] font-semibold tracking-wide text-ink-3 uppercase">
           {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((d, i) => (
@@ -98,6 +110,7 @@ export function CalendarView() {
             const key = toDateStr(d)
             const list = byDay.get(key) ?? []
             const openList = list.filter((t) => !t.completed)
+            const evList = evByDay.get(key) ?? []
             const isSel = key === selected
             const isToday = key === today
             const overdue = key < today && openList.length > 0
@@ -125,7 +138,14 @@ export function CalendarView() {
                       style={{ background: isSel ? 'currentColor' : overdue ? 'var(--danger)' : groupColor(groups.find((g) => g.id === t.groupId)) }}
                     />
                   ))}
-                  {!openList.length && list.length > 0 && (
+                  {evList.slice(0, Math.max(0, 3 - openList.length)).map((e) => (
+                    <span
+                      key={e.id}
+                      className="h-1.5 w-2.5 rounded-full opacity-80"
+                      style={{ background: isSel ? 'currentColor' : e.color }}
+                    />
+                  ))}
+                  {!openList.length && !evList.length && list.length > 0 && (
                     <Icon name="check" className={`size-3 ${isSel ? '' : 'text-success'} [stroke-width:3]`} />
                   )}
                 </span>
@@ -141,15 +161,12 @@ export function CalendarView() {
             ? `Today · ${format(parseISO(selected), 'EEEE, MMM d')}`
             : format(parseISO(selected), 'EEEE, MMMM d')
         }
-        count={open.length}
+        count={open.length + dayEvents.length}
       >
-        {!dayTasks.length && <Empty icon="calendar" title="Nothing on this day" text="Add a task below and it'll be due this day." />}
-        {open.map((t) => (
-          <TaskRow key={t.id} task={t} showGroup showDate={!!t.dueTime} />
-        ))}
-        {done.map((t) => (
-          <TaskRow key={t.id} task={t} showGroup />
-        ))}
+        {!dayTasks.length && !dayEvents.length && (
+          <Empty icon="calendar" title="Nothing on this day" text="Add a task below and it'll be due this day." />
+        )}
+        <DayAgenda day={selected} tasks={[...open, ...done]} events={dayEvents} />
       </Section>
     </Page>
   )

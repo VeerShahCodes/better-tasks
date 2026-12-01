@@ -143,6 +143,7 @@ const SHORTCUTS: [string[], string][] = [
 
 const TIPS: [string, string][] = [
   ['tomorrow 9am', 'due tomorrow at 9:00'],
+  ['fri 3-4pm, 6pm for 1h', 'with an end time, like an event'],
   ['fri, next mon, dec 4', 'a day or date'],
   ['in 3 days', 'a few days from now'],
   ['every day / every mon wed', 'repeats'],
@@ -190,6 +191,8 @@ export function HelpDialog() {
           <ul className="space-y-1.5 text-sm text-ink-2">
             <li>Swipe left or right anywhere to slide between tabs (Today, Upcoming, Calendar, Done, then your groups).</li>
             <li>Swipe right on Today to open your lists.</li>
+            <li>The row of tab names at the top shows where you are and what is next; tap one to jump there.</li>
+            <li>Drag a task card down to close it, and swipe the lists panel left to close it. Your back button closes them too.</li>
             <li>Press and hold a task to select several, then complete, move or reschedule them together.</li>
             <li>Pull down at the top of a list to sync now.</li>
           </ul>
