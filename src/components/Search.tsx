@@ -5,6 +5,7 @@ import { formatDue } from '../lib/dates'
 import { useUI } from '../lib/ui'
 import type { Task, View } from '../lib/types'
 import { Dialog, Icon, Kbd, type IconName } from './ui'
+import { TYPING_TIPS } from '../lib/parse'
 
 type Result =
   | { type: 'task'; task: Task }
@@ -141,61 +142,64 @@ const SHORTCUTS: [string[], string][] = [
   [['?'], 'Show this list'],
 ]
 
-const TIPS: [string, string][] = [
-  ['tomorrow 9am', 'due tomorrow at 9:00'],
-  ['fri 3-4pm, 6pm for 1h', 'with an end time, like an event'],
-  ['fri, next mon, dec 4', 'a day or date'],
-  ['in 3 days', 'a few days from now'],
-  ['every day / every mon wed', 'repeats'],
-  ['!1  !2  !3', 'high / medium / low priority'],
-  ['#groupname', 'put it in that group'],
-]
-
 export function HelpDialog() {
   const close = () => useUI.getState().set({ help: false })
   return (
     <Dialog onClose={close} wide>
       <div className="flex items-center justify-between border-b border-line px-5 py-4">
-        <h2 className="text-lg font-semibold text-ink">Shortcuts & tips</h2>
+        <h2 className="text-lg font-semibold text-ink">Typing guide & shortcuts</h2>
         <button type="button" onClick={close} className="grid size-8 place-items-center rounded-lg text-ink-3 hover:bg-surface-2" aria-label="Close">
           <Icon name="x" />
         </button>
       </div>
-      <div className="grid gap-6 p-5 md:grid-cols-2">
-        <div>
-          <h3 className="mb-2 text-xs font-semibold tracking-wider text-ink-3 uppercase">Keyboard</h3>
-          <ul className="space-y-2 text-sm">
-            {SHORTCUTS.map(([keys, label]) => (
-              <li key={label + keys.join()} className="flex items-center justify-between gap-3 text-ink-2">
-                {label}
-                <span className="flex gap-1">
-                  {keys.map((k) => (
-                    <Kbd key={k}>{k}</Kbd>
-                  ))}
-                </span>
-              </li>
-            ))}
-          </ul>
+      <div className="max-h-[75dvh] overflow-y-auto p-5">
+        <p className="mb-4 text-sm text-ink-2">
+          Type these anywhere in a new task and they're picked up automatically. Mix them freely:{' '}
+          <code className="rounded-md bg-accent-soft px-1.5 py-0.5 text-[13px] text-accent-text">Essay dec 8 9am remind 1h #school !1</code>
+        </p>
+        <div className="grid gap-x-8 gap-y-5 md:grid-cols-2">
+          {TYPING_TIPS.map((sec) => (
+            <section key={sec.title}>
+              <h3 className="mb-2 text-[11px] font-semibold tracking-wider text-ink-3 uppercase">{sec.title}</h3>
+              <ul className="space-y-1.5 text-sm">
+                {sec.items.map(([ex, meaning]) => (
+                  <li key={ex} className="leading-snug">
+                    <span className="font-medium text-ink">{ex}</span>
+                    {meaning && <span className="text-ink-3"> — {meaning}</span>}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
         </div>
-        <div>
-          <h3 className="mb-2 text-xs font-semibold tracking-wider text-ink-3 uppercase">Type it in the add bar</h3>
-          <ul className="space-y-2 text-sm">
-            {TIPS.map(([ex, meaning]) => (
-              <li key={ex} className="text-ink-2">
-                <code className="rounded-md bg-accent-soft px-1.5 py-0.5 text-[13px] text-accent-text">{ex}</code>
-                <span className="ml-2 text-ink-3">{meaning}</span>
-              </li>
-            ))}
-          </ul>
-          <h3 className="mt-5 mb-2 text-xs font-semibold tracking-wider text-ink-3 uppercase">On your phone</h3>
-          <ul className="space-y-1.5 text-sm text-ink-2">
-            <li>Swipe left or right anywhere to slide between tabs (Today, Upcoming, Calendar, Done, then your groups).</li>
-            <li>Swipe right on Today to open your lists.</li>
-            <li>The row of tab names at the top shows where you are and what is next; tap one to jump there.</li>
-            <li>Drag a task card down to close it, and swipe the lists panel left to close it. Your back button closes them too.</li>
-            <li>Press and hold a task to select several, then complete, move or reschedule them together.</li>
-            <li>Pull down at the top of a list to sync now.</li>
-          </ul>
+
+        <div className="mt-6 grid gap-x-8 gap-y-5 border-t border-line pt-5 md:grid-cols-2">
+          <section className="hidden md:block">
+            <h3 className="mb-2 text-[11px] font-semibold tracking-wider text-ink-3 uppercase">Keyboard</h3>
+            <ul className="space-y-2 text-sm">
+              {SHORTCUTS.map(([keys, label]) => (
+                <li key={label + keys.join()} className="flex items-center justify-between gap-3 text-ink-2">
+                  {label}
+                  <span className="flex gap-1">
+                    {keys.map((k) => (
+                      <Kbd key={k}>{k}</Kbd>
+                    ))}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+          <section>
+            <h3 className="mb-2 text-[11px] font-semibold tracking-wider text-ink-3 uppercase">Gestures</h3>
+            <ul className="space-y-1.5 text-sm text-ink-2">
+              <li>Swipe anywhere to slide between tabs. Flick for a quick hop; you can grab a page mid-slide.</li>
+              <li>Tap a tab name at the top or bottom to glide straight to it.</li>
+              <li>Swipe right on Today to open your lists.</li>
+              <li>Drag a task card down to close it; swipe the lists panel left to close it.</li>
+              <li>Press and hold a task to select several at once.</li>
+              <li>Pull down at the top of a page to sync now.</li>
+            </ul>
+          </section>
         </div>
       </div>
     </Dialog>

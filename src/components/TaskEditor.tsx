@@ -535,8 +535,13 @@ const ALLDAY_REMINDERS: [number, string][] = [
 ]
 
 function ReminderPicker({ task, update }: { task: Task; update: (p: Partial<Task>) => void }) {
-  const options = task.dueTime ? TIMED_REMINDERS : ALLDAY_REMINDERS
   const value = task.reminder ?? null
+  let options = task.dueTime ? TIMED_REMINDERS : ALLDAY_REMINDERS
+  // A reminder typed in words ("remind 2h") that isn't one of the presets.
+  if (task.dueTime && value !== null && !options.some(([m]) => m === value)) {
+    const label = value % 1440 === 0 ? `${value / 1440} days before` : value % 60 === 0 ? `${value / 60} hours before` : `${value} minutes before`
+    options = [...options, [value, label] as [number, string]].sort((a, b) => a[0] - b[0])
+  }
   const valid = value === null || options.some(([m]) => m === value)
   return (
     <div className="mt-3 flex items-center gap-2">

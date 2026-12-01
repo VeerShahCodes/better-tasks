@@ -14,9 +14,10 @@ export function EventRow({ event, day }: { event: CalEvent; day: string }) {
       href={event.link || undefined}
       target="_blank"
       rel="noreferrer"
-      className="flex items-stretch gap-3 rounded-xl border border-line bg-surface py-2.5 pr-3 pl-2 shadow-card hover:border-ink-3/40"
+      data-row
+      className="flex items-stretch gap-3 bg-surface py-3 pr-3 pl-3 active:bg-surface-2 md:hover:bg-surface-2/70"
     >
-      <span className="w-1 shrink-0 rounded-full" style={{ background: event.color }} />
+      <span className="my-0.5 w-[3px] shrink-0 rounded-full" style={{ background: event.color }} />
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[15px] leading-snug text-ink">{event.title}</span>
         <span className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-ink-3">
@@ -64,7 +65,7 @@ export function DayAgenda({
         it.kind === 'event' ? (
           <EventRow key={it.e.id} event={it.e} day={day} />
         ) : (
-          <TaskRow key={it.t.id} task={it.t} showGroup={showGroup} showDate={!!it.t.dueTime} />
+          <TaskRow key={it.t.id} task={it.t} showGroup={showGroup} showDate={it.t.dueTime ? 'time' : false} />
         ),
       )}
     </>

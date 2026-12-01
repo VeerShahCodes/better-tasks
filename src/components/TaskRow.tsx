@@ -3,7 +3,7 @@
 import { useRef, useState } from 'react'
 import { addDays, nextMonday } from 'date-fns'
 import { effectiveProgress, groupColor, subtasksOf, useStore } from '../lib/store'
-import { formatDue, toDateStr, todayStr } from '../lib/dates'
+import { formatDue, formatTimeRange, toDateStr, todayStr } from '../lib/dates'
 import type { Task } from '../lib/types'
 import { buzz, useUI } from '../lib/ui'
 import { Checkbox, GripButton, Icon, Menu, ProgressBar, type DragHandle } from './ui'
@@ -23,7 +23,8 @@ export function TaskRow({
   task: Task
   handle?: DragHandle
   showGroup?: boolean
-  showDate?: boolean
+  /** true = day and time, 'time' = just the time (inside a day's section) */
+  showDate?: boolean | 'time'
 }) {
   const tasks = useStore((s) => s.tasks)
   const groups = useStore((s) => s.groups)
@@ -98,7 +99,7 @@ export function TaskRow({
   ]
 
   return (
-    <div className="relative rounded-xl">
+    <div className="relative">
       <div
         data-task-id={task.id}
         tabIndex={0}
@@ -110,9 +111,10 @@ export function TaskRow({
         onTouchStart={onTouchStart}
         onTouchMove={onTouchMove}
         onTouchEnd={onTouchEnd}
-        className={`group relative flex cursor-pointer items-start gap-2 border bg-surface outline-none select-none focus-visible:ring-2 focus-visible:ring-accent/60 md:select-auto py-2.5 pr-2 pl-1.5 shadow-card transition-[opacity,border-color] duration-300 md:hover:border-ink-3/40 ${
-          isSelected ? 'border-accent bg-accent-soft' : editingId === task.id ? 'border-accent' : 'border-line'
-        } rounded-xl ${leaving ? 'opacity-50' : ''}`}
+        data-row
+        className={`group relative flex cursor-pointer items-start gap-2 py-3 pr-2 pl-1.5 outline-none select-none focus-visible:bg-surface-2 md:select-auto transition-[opacity,background-color] duration-200 active:bg-surface-2 md:hover:bg-surface-2/70 ${
+          isSelected ? 'bg-accent-soft' : editingId === task.id ? 'bg-accent-soft/60 shadow-[inset_3px_0_0_var(--accent)]' : 'bg-surface'
+        } ${leaving ? 'opacity-40' : ''}`}
       >
         {handle ? (
           <GripButton handle={handle} className="mt-px md:opacity-0 md:group-hover:opacity-100" />
@@ -148,8 +150,8 @@ export function TaskRow({
           <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-ink-3 empty:hidden">
             {showDate && due && !task.completed && (
               <span className={`flex items-center gap-1 font-medium ${TONE[due.tone]}`}>
-                <Icon name="calendar" className="size-3.5" />
-                {due.label}
+                <Icon name={showDate === 'time' ? 'clock' : 'calendar'} className="size-3.5" />
+                {showDate === 'time' && task.dueTime && task.dueDate ? formatTimeRange(task.dueDate, task.dueTime, task.endTime) : due.label}
               </span>
             )}
             {task.recurrence && <Icon name="repeat" className="size-3.5" />}

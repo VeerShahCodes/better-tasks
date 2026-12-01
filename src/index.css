@@ -5,14 +5,15 @@
   so light and dark mode are both handled here in one place.
 */
 :root {
-  --bg: #f6f7fb;
+  --bg: #f5f6f8;
   --surface: #ffffff;
-  --surface-2: #f1f3f8;
-  --surface-3: #e7eaf2;
-  --line: #e3e6ee;
-  --ink: #111827;
-  --ink-2: #4b5563;
-  --ink-3: #9aa1b0;
+  --surface-2: #f2f3f6;
+  --surface-3: #e8eaef;
+  --line: #e4e6eb;
+  --line-soft: #eef0f3;
+  --ink: #0f1419;
+  --ink-2: #4a5160;
+  --ink-3: #8b92a0;
   --accent: #4f6cf7;
   --accent-ink: #ffffff;
   --accent-soft: color-mix(in srgb, var(--accent) 11%, white);
@@ -30,16 +31,17 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #0d0f14;
-    --surface: #161a22;
-    --surface-2: #1d222c;
-    --surface-3: #262c38;
-    --line: #2a303c;
+    --bg: #0b0c0f;
+    --surface: #15171c;
+    --surface-2: #1c1f25;
+    --surface-3: #262a32;
+    --line: #262a31;
+    --line-soft: #1f2228;
     --ink: #eef0f5;
     --ink-2: #b4bac7;
     --ink-3: #6f7686;
     --accent-ink: #ffffff;
-    --accent-soft: color-mix(in srgb, var(--accent) 20%, #161a22);
+    --accent-soft: color-mix(in srgb, var(--accent) 18%, #15171c);
     --accent-text: color-mix(in srgb, var(--accent) 65%, white);
     --danger: #ff6b6f;
     --danger-soft: #3a1c1f;
@@ -53,16 +55,17 @@
   }
 }
 :root[data-theme="dark"] {
-  --bg: #0d0f14;
-  --surface: #161a22;
-  --surface-2: #1d222c;
-  --surface-3: #262c38;
-  --line: #2a303c;
+  --bg: #0b0c0f;
+  --surface: #15171c;
+  --surface-2: #1c1f25;
+  --surface-3: #262a32;
+  --line: #262a31;
+  --line-soft: #1f2228;
   --ink: #eef0f5;
   --ink-2: #b4bac7;
   --ink-3: #6f7686;
   --accent-ink: #ffffff;
-  --accent-soft: color-mix(in srgb, var(--accent) 20%, #161a22);
+  --accent-soft: color-mix(in srgb, var(--accent) 18%, #15171c);
   --accent-text: color-mix(in srgb, var(--accent) 65%, white);
   --danger: #ff6b6f;
   --danger-soft: #3a1c1f;
@@ -107,6 +110,8 @@
   }
   body {
     @apply antialiased;
+    font-feature-settings: "cv11", "ss01", "ss03";
+    text-rendering: optimizeLegibility;
     -webkit-tap-highlight-color: transparent;
     overscroll-behavior: none;
   }
@@ -191,6 +196,21 @@
 @media (prefers-reduced-motion: reduce) {
   .anim-drawer { animation: none; }
 }
+
+/* A list of rows in one card, separated by thin lines */
+.list-card {
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.list-card > * + * { border-top: 1px solid var(--line-soft); }
+.list-card > :first-child [data-row],
+.list-card > [data-row]:first-child { border-top-left-radius: 15px; border-top-right-radius: 15px; }
+.list-card > :last-child [data-row],
+.list-card > [data-row]:last-child { border-bottom-left-radius: 15px; border-bottom-right-radius: 15px; }
+.list-card:empty { display: none; }
+.list-card:has(> [data-empty]) { border: 0; background: none; box-shadow: none; }
 
 /* Horizontal strips without a visible scrollbar */
 .no-scrollbar { scrollbar-width: none; }

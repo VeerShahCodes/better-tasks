@@ -48,4 +48,4 @@ export function buzz(ms: number | number[] = 12) {
 }
 
 /** Task rows currently on screen, top to bottom. */
-export const visibleRows = () => [...document.querySelectorAll<HTMLElement>('[data-task-id]')]
+export const visibleRows = () => [...document.querySelectorAll<HTMLElement>('[data-page=current] [data-task-id]')]

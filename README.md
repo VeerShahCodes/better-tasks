@@ -9,19 +9,19 @@ A personal task app (PWA) with groups, progress bars, due dates, recurring tasks
 ## Features
 
 - **Views:** Today (overdue + due today, with a "done today" ring and "Move all to today"), Upcoming (next 14 days by day, then later), Completed (newest first, filter by group, tap a circle to bring a task back), and each group.
-- **Quick add in plain English:** `call mom fri 3pm`, `pay rent every month !1`, `#deadlines report dec 4`, `standup every weekday 9am`, `in 3 days`, `tonight`. Chips under the bar show what was understood; "Keep as text" turns it off for that task.
+- **Quick add in plain English:** `call mom fri 3pm`, `essay dec 8 9am remind 1h #school !1`, `run every other day`, `rent every 15th`, `gym tomorrow evening for an hour`, `report eom // attach the slides`. Understands dates (`dec 8`, `12/8/27`, `the 15th`, `end of month`, `a week from now`), times and ranges (`7am-5pm`, `from 9 to 5`, `at 3`, `this evening`, `in 2 hours`), repeats (`every other monday`, `biweekly`, `every weekend`, `quarterly`, `every morning`), reminders (`remind 30m`), notes (after `//`), priority (`!1`, `!!!`) and lists (`#name`). While you type, tappable suggestions show what you can add next, and `#` suggests your lists. The full list is under "All commands" (or press `?`). Chips under the bar show what was understood; "Keep as text" turns it off for that task.
 - **Priorities** (high / medium / low) shown as a coloured circle; groups can be sorted by your order, due date or priority.
 - **Undo** for completing, deleting, clearing and rescheduling (button in the message, or Ctrl+Z).
 - **Search** everything with Ctrl+K or `/`.
 - **Keyboard shortcuts:** `N` new task, `1`–`4` switch views, `?` shows them all.
-- **Phone:** bottom tab bar, swipe a task right to complete, left to delete; badge with today's count on the home-screen icon (where supported).
+- **Phone:** bottom tab bar with a highlight that slides as you swipe; press and hold a task to select it; badge with today's count on the home-screen icon (where supported).
 - **Per-task menu (⋯):** reschedule to today / tomorrow / next week, set priority, duplicate, delete.
 - **Group colours**, light / dark / match-device theme, subtasks with automatic progress, repeating tasks.
 - **Import from Google Tasks** (sidebar, or search "import"): one click with a read-only Google sign-in, or a Google Takeout `Tasks.json` file. Lists become groups (or merge into a group with the same name); re-importing only adds new tasks. Tasks that were already done don't create calendar events.
-- **Swipe between tabs** on your phone: drag left/right anywhere and the next tab slides in (Today → Upcoming → Calendar → Completed → groups); swipe right on Today to open your lists. **Pull down** at the top of a list to sync now.
+- **Swipe between tabs** on your phone: the pages on both sides are always ready, so they slide in with your finger. Letting go hands your finger's speed to a spring, so a quick flick glides to the next tab and a slow drag settles gently; you can grab a page mid-slide. Tapping any tab name glides straight there. Order: Today → Upcoming → Calendar → Completed → groups; swipe right on Today to open your lists. **Pull down** at the top of a list to sync now.
 - **Your Google Calendar events** (read-only) appear in Today ("Today's plan", in time order), Upcoming and the Calendar tab, next to your tasks. Tap one to open it in Google Calendar. Needs a one-time "Allow" (the card shown in the app) because it reads your other calendars.
 - **End times:** give a task a start and end (editor: Ends 30m/1h/1½h/2h, or type "3-4pm" / "6pm for 1h") and it works like an event, including in Google Calendar.
-- **Gestures:** drag a task card down to close it; swipe the lists panel left to close it; the phone back button closes whatever is open. A row of tab names at the top (phones) shows where you are and where a swipe will take you.
+- **Gestures:** drag a task card down to close it; swipe the lists panel left to close it; the phone back button closes whatever is open. The tab names along the top (phones) have an underline that follows your finger, so you always see where a swipe will take you.
 - **Calendar tab:** month view with dots on days that have tasks; tap a day to see it and add tasks to it.
 - **Reminders:** "Remind me" in a task (needs a due date). Delivered as Google Calendar notifications, so turn on notifications for the Better Tasks calendar in the Google Calendar app.
 - **Stats:** tasks done this week and your day streak, at the top of Completed. Confetti when you finish everything due today.

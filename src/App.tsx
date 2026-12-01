@@ -3,6 +3,7 @@ import { flushSync } from 'react-dom'
 import { byOrder, groupColor, useStore } from './lib/store'
 import { todayStr } from './lib/dates'
 import { buzz, focusQuickAdd, useUI, visibleRows } from './lib/ui'
+import { pagerNav, pagerPos, rubber, spring } from './lib/motion'
 import { sync, useSync } from './lib/sync'
 import { loadEvents, useEvents } from './lib/events'
 import type { View } from './lib/types'
@@ -28,7 +29,7 @@ export default function App() {
     else document.documentElement.dataset.theme = theme
     const dark =
       theme === 'dark' || (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)
-    document.querySelector('meta[name=theme-color]')?.setAttribute('content', dark ? '#0d0f14' : '#f6f7fb')
+    document.querySelector('meta[name=theme-color]')?.setAttribute('content', dark ? '#0b0c0f' : '#f5f6f8')
   }, [theme])
 
   // Accent colour (everything accent-coloured follows this one value)
@@ -206,43 +207,76 @@ export default function App() {
   )
 }
 
-/** Tab bar along the bottom on phones. */
+/** Re-render only when the nearest tab changes while the pager moves. */
+function useNearestTab() {
+  const [n, setN] = useState(() => Math.round(pagerPos.get()))
+  useEffect(() => pagerPos.subscribe((p) => setN(Math.round(p))), [])
+  return n
+}
+
+/**
+ * Tab bar along the bottom on phones. A highlight slides under the icons as
+ * you swipe between pages, and the tab you're heading to lights up.
+ */
 function BottomNav() {
-  const view = useStore((s) => s.view)
-  const setView = useStore((s) => s.setView)
   const tasks = useStore((s) => s.tasks)
   const setUI = useUI((s) => s.set)
   const today = todayStr()
   const dueCount = tasks.filter((t) => !t.parentId && !t.completed && t.dueDate && t.dueDate <= today).length
+  const nearest = Math.min(4, useNearestTab())
+  const pill = useRef<HTMLSpanElement>(null)
 
-  const tabs: { label: string; icon: IconName; active: boolean; onClick: () => void; badge?: number }[] = [
-    { label: 'Today', icon: 'sun', active: view.kind === 'today', onClick: () => setView({ kind: 'today' }), badge: dueCount },
-    { label: 'Upcoming', icon: 'upcoming', active: view.kind === 'upcoming', onClick: () => setView({ kind: 'upcoming' }) },
-    { label: 'Calendar', icon: 'calendar', active: view.kind === 'calendar', onClick: () => setView({ kind: 'calendar' }) },
-    { label: 'Done', icon: 'done', active: view.kind === 'completed', onClick: () => setView({ kind: 'completed' }) },
-    { label: 'Lists', icon: 'menu', active: view.kind === 'group', onClick: () => setUI({ drawer: true }) },
+  useEffect(() => {
+    const place = (p: number) => {
+      if (pill.current) pill.current.style.transform = `translateX(${Math.max(0, Math.min(4, p)) * 100}%)`
+    }
+    place(pagerPos.get())
+    return pagerPos.subscribe(place)
+  }, [])
+
+  const tabs: { label: string; icon: IconName; onClick: () => void; badge?: number }[] = [
+    { label: 'Today', icon: 'sun', onClick: () => pagerNav.goTo?.(0), badge: dueCount },
+    { label: 'Upcoming', icon: 'upcoming', onClick: () => pagerNav.goTo?.(1) },
+    { label: 'Calendar', icon: 'calendar', onClick: () => pagerNav.goTo?.(2) },
+    { label: 'Done', icon: 'done', onClick: () => pagerNav.goTo?.(3) },
+    { label: 'Lists', icon: 'menu', onClick: () => setUI({ drawer: true }) },
   ]
 
   return (
-    <nav className="flex border-t border-line bg-surface/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-lg md:hidden">
-      {tabs.map((t) => (
-        <button
-          key={t.label}
-          type="button"
-          onClick={t.onClick}
-          className={`relative flex flex-1 flex-col items-center gap-0.5 pt-2 pb-1.5 text-[11px] font-medium transition-colors ${
-            t.active ? 'text-accent-text' : 'text-ink-3'
-          }`}
-        >
-          <Icon name={t.icon} className="size-[22px]" />
-          {t.label}
-          {!!t.badge && (
-            <span className="absolute top-1 left-1/2 ml-2 min-w-4 rounded-full bg-danger px-1 text-[10px] leading-4 text-white">
-              {t.badge}
-            </span>
-          )}
-        </button>
-      ))}
+    <nav className="relative border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden">
+      <div className="relative flex px-1.5">
+        {/* The sliding highlight */}
+        <span aria-hidden className="pointer-events-none absolute inset-y-0 left-1.5 w-[calc((100%-0.75rem)/5)] will-change-transform" ref={pill}>
+          <span className="absolute inset-x-2 top-1.5 h-8 rounded-full bg-accent-soft" />
+        </span>
+        {tabs.map((t, i) => {
+          const active = nearest === i
+          return (
+            <button
+              key={t.label}
+              type="button"
+              onClick={() => {
+                buzz(6)
+                t.onClick()
+              }}
+              aria-current={active ? 'page' : undefined}
+              className={`relative flex flex-1 flex-col items-center gap-1 pt-2 pb-1.5 text-[10.5px] font-semibold tracking-wide transition-colors duration-200 ${
+                active ? 'text-accent-text' : 'text-ink-3'
+              }`}
+            >
+              <span className={`grid h-6 place-items-center transition-transform duration-300 ease-[cubic-bezier(.3,1.6,.5,1)] ${active ? 'scale-110' : ''}`}>
+                <Icon name={t.icon} className="size-[22px]" />
+              </span>
+              {t.label}
+              {!!t.badge && (
+                <span className="absolute top-1 left-1/2 ml-2.5 min-w-4 rounded-full bg-danger px-1 text-center text-[10px] leading-4 font-semibold text-white ring-2 ring-surface">
+                  {t.badge}
+                </span>
+              )}
+            </button>
+          )
+        })}
+      </div>
     </nav>
   )
 }
@@ -294,51 +328,130 @@ function useTabOrder(): View[] {
   ]
 }
 const sameView = (a: View, b: View) => a.kind === b.kind && (a.kind !== 'group' || (b.kind === 'group' && a.id === b.id))
+const viewKey = (v: View) => (v.kind === 'group' ? `g-${v.id}` : v.kind)
+
+function useIsPhone() {
+  const [phone, setPhone] = useState(() => window.matchMedia('(max-width: 767px)').matches)
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 767px)')
+    const on = () => setPhone(mq.matches)
+    mq.addEventListener('change', on)
+    return () => mq.removeEventListener('change', on)
+  }, [])
+  return phone
+}
 
 /**
- * Swipeable pages (phones). Drag left/right anywhere to slide to the next or
- * previous tab: the page follows your finger and the next one slides in.
- * Swiping right on Today opens your lists. Pull down at the top to sync now.
+ * Swipeable pages (phones). The pages on either side are always ready, so
+ * they slide in with your finger. Letting go hands your finger's speed to a
+ * spring, so a quick flick glides over and a slow drag settles gently. You
+ * can grab a page again mid-slide. Swiping right on Today opens your lists;
+ * pulling down at the top syncs.
  */
 function Pager() {
   const view = useStore((s) => s.view)
   const setView = useStore((s) => s.setView)
   const signedIn = useSync((s) => s.status !== 'signed-out')
+  const phone = useIsPhone()
   const order = useTabOrder()
   const idx = Math.max(0, order.findIndex((v) => sameView(v, view)))
+
+  // Latest values for the touch handlers (which outlive a render).
+  const live = useRef({ order, idx })
+  live.current = { order, idx }
 
   const box = useRef<HTMLDivElement>(null)
   const track = useRef<HTMLDivElement>(null)
   const puller = useRef<HTMLDivElement>(null)
-  const settling = useRef(false)
-  const [peek, setPeek] = useState<-1 | 0 | 1>(0)
-  const [aim, setAim] = useState<-1 | 0 | 1>(0)
-  const aimRef = useRef<-1 | 0 | 1>(0)
-  const aimAt = (a: -1 | 0 | 1) => {
-    if (aimRef.current !== a) {
-      aimRef.current = a
-      setAim(a)
-    }
-  }
+  const offset = useRef(0) // px the track is moved by
+  const stopAnim = useRef<(() => void) | null>(null)
+  const pending = useRef<View | null>(null) // the tab we're sliding to
+  // When jumping to a far tab, it's shown right next to the current one.
+  const [jump, setJump] = useState<{ dir: -1 | 1; view: View } | null>(null)
   const [refreshing, setRefreshing] = useState(false)
   const g = useRef<{
     x: number
     y: number
     dx: number
     dy: number
+    base: number
     mode: '' | 'h' | 'v' | 'none'
     top: boolean
-    lastX: number
-    lastT: number
-    v: number
+    samples: { x: number; t: number }[]
   } | null>(null)
 
-  const setTrack = (x: number, animate: boolean) => {
-    const el = track.current
-    if (!el) return
-    el.style.transition = animate ? 'transform .28s cubic-bezier(.2,.8,.2,1)' : 'none'
-    el.style.transform = x ? `translateX(${x}px)` : ''
+  const width = () => box.current?.clientWidth || window.innerWidth
+
+  const setOffset = (x: number) => {
+    offset.current = x
+    if (track.current) track.current.style.transform = x ? `translate3d(${x}px,0,0)` : ''
+    // While a far jump is shown next door, the tab bar glides straight to it.
+    const { order: o, idx: i } = live.current
+    const p = pending.current
+    const targetIdx = p ? o.findIndex((v) => sameView(v, p)) : -1
+    const span = targetIdx >= 0 ? targetIdx - i : 1
+    pagerPos.set(i - (x / width()) * Math.abs(span || 1))
   }
+
+  // Keep the tab bars in sync when the tab changes some other way.
+  useEffect(() => {
+    if (!stopAnim.current && !g.current) pagerPos.set(idx)
+  }, [idx])
+
+  /** Finish a slide: the page we slid to becomes the current one. */
+  const commit = (target: View) => {
+    pending.current = null
+    stopAnim.current = null
+    flushSync(() => {
+      setView(target)
+      setJump(null)
+    })
+    setOffset(0)
+  }
+
+  /** Spring the track to `to` px (from wherever it is), then commit if moving to a page. */
+  const slide = (to: number, velocity: number, target: View | null) => {
+    stopAnim.current?.()
+    pending.current = target
+    stopAnim.current = spring(offset.current, to, velocity, setOffset, () => {
+      if (target) commit(target)
+      else stopAnim.current = null
+    })
+  }
+
+  /** Finish whatever slide is running right away. */
+  const settleNow = () => {
+    if (!stopAnim.current) return
+    stopAnim.current()
+    stopAnim.current = null
+    if (pending.current) commit(pending.current)
+    else setOffset(0)
+  }
+
+  // Tabs in the bars slide to their page (any distance) instead of jumping.
+  useEffect(() => {
+    pagerNav.goTo = (to: number) => {
+      settleNow()
+      const { order: o, idx: i } = live.current
+      const target = o[to]
+      if (!target) return
+      if (to === i) {
+        box.current?.querySelector('[data-page=current]')?.scrollTo({ top: 0, behavior: 'smooth' })
+        return
+      }
+      if (!phone) return setView(target)
+      const dir = (to > i ? 1 : -1) as 1 | -1
+      if (Math.abs(to - i) > 1) {
+        pending.current = target
+        flushSync(() => setJump({ dir, view: target }))
+      }
+      slide(-dir * width(), 0, target)
+    }
+    return () => {
+      pagerNav.goTo = null
+    }
+  })
+
   const setPull = (p: number) => {
     const el = puller.current
     if (!el) return
@@ -349,167 +462,200 @@ function Pager() {
     if (icon) icon.style.transform = `rotate(${p * 4}deg)`
   }
 
-  // Tapping a tab in the bottom bar: no slide, just show it from the top.
-  useEffect(() => {
-    if (!settling.current) box.current?.querySelector<HTMLElement>('[data-page=current]')?.scrollTo(0, 0)
-  }, [idx])
+  // Pages to draw: the current one plus its neighbours (phones only).
+  const pages: { view: View; at: number }[] = [{ view, at: 0 }]
+  if (phone) {
+    for (const d of [-1, 1] as const) {
+      if (jump?.dir === d) pages.push({ view: jump.view, at: d })
+      else if (order[idx + d]) pages.push({ view: order[idx + d], at: d })
+    }
+  }
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-    <TabStrip order={order} idx={idx} aim={aim} />
-    <div
-      ref={box}
-      className="relative min-h-0 flex-1 overflow-hidden"
-      style={{ touchAction: 'pan-y' }}
-      onTouchStart={(e) => {
-        const t = e.target as HTMLElement
-        if (settling.current || useUI.getState().selected) return
-        if (t.closest('input,textarea,select,[role=menu],[role=dialog],[data-no-swipe]')) return
-        const cur = box.current?.querySelector<HTMLElement>('[data-page=current]')
-        const x = e.touches[0].clientX
-        g.current = {
-          x,
-          y: e.touches[0].clientY,
-          dx: 0,
-          dy: 0,
-          mode: '',
-          top: (cur?.scrollTop ?? 0) <= 0,
-          lastX: x,
-          lastT: e.timeStamp,
-          v: 0,
-        }
-      }}
-      onTouchMove={(e) => {
-        const s = g.current
-        if (!s) return
-        const x = e.touches[0].clientX
-        s.dx = x - s.x
-        s.dy = e.touches[0].clientY - s.y
-        if (!s.mode) {
-          if (Math.abs(s.dx) > 10 && Math.abs(s.dx) > Math.abs(s.dy) * 1.2) s.mode = 'h'
-          else if (signedIn && s.top && s.dy > 10 && s.dy > Math.abs(s.dx)) s.mode = 'v'
-          else if (Math.abs(s.dx) > 10 || Math.abs(s.dy) > 10) s.mode = 'none'
-        }
-        if (s.mode === 'h') {
-          const dir = s.dx < 0 ? 1 : -1
-          const hasNext = !!order[idx + dir]
-          if (hasNext && peek !== dir) setPeek(dir)
-          setTrack(hasNext ? s.dx : s.dx * 0.25, false)
-          const width = box.current?.clientWidth ?? window.innerWidth
-          aimAt(hasNext && Math.abs(s.dx) > width * 0.28 ? dir : 0)
-          const dt = e.timeStamp - s.lastT
-          if (dt > 0) s.v = (x - s.lastX) / dt
-          s.lastX = x
-          s.lastT = e.timeStamp
-        }
-        if (s.mode === 'v') setPull(Math.min(80, s.dy * 0.45))
-      }}
-      onTouchEnd={() => {
-        const s = g.current
-        g.current = null
-        if (!s) return
-        aimAt(0)
-        if (s.mode === 'h') {
-          const width = box.current?.clientWidth ?? window.innerWidth
-          const dir = s.dx < 0 ? 1 : -1
-          const target = order[idx + dir]
-          const flick = Math.abs(s.v) > 0.45 && Math.abs(s.dx) > 30 && Math.sign(s.v) === Math.sign(s.dx)
-          if (target && (Math.abs(s.dx) > width * 0.28 || flick)) {
-            settling.current = true
-            buzz(8)
-            setTrack(-dir * width, true)
-            setTimeout(() => {
-              flushSync(() => {
-                setView(target)
-                setPeek(0)
-              })
-              setTrack(0, false)
-              box.current?.querySelector<HTMLElement>('[data-page=current]')?.scrollTo(0, 0)
-              settling.current = false
-            }, 280)
-          } else {
-            setTrack(0, true)
-            setTimeout(() => setPeek(0), 280)
-            if (!target && dir === -1 && s.dx > 70) useUI.getState().set({ drawer: true })
+      <TabStrip order={order} />
+      <div
+        ref={box}
+        className="relative min-h-0 flex-1 overflow-hidden"
+        style={{ touchAction: 'pan-y' }}
+        onTouchStart={(e) => {
+          const t = e.target as HTMLElement
+          if (!phone || useUI.getState().selected) return
+          if (t.closest('input,textarea,select,[role=menu],[role=dialog],[data-no-swipe]')) return
+          // Grabbing a page mid-slide: stop it and carry on from there.
+          const grabbing = !!stopAnim.current
+          if (grabbing) {
+            stopAnim.current?.()
+            stopAnim.current = null
           }
-        }
-        if (s.mode === 'v' && s.dy * 0.45 > 55) {
-          buzz()
-          setRefreshing(true)
-          sync().finally(() => setTimeout(() => setRefreshing(false), 500))
-        }
-        setPull(0)
-      }}
-    >
-      <div ref={track} className="absolute inset-0 will-change-transform">
-        <div data-page="current" className="absolute inset-0 overflow-x-hidden overflow-y-auto">
-          <div ref={puller} className="flex h-0 items-end justify-center overflow-hidden opacity-0 md:hidden">
-            <span className="mb-2 grid size-8 place-items-center rounded-full bg-surface text-accent shadow-card">
-              <Icon name="repeat" className="size-4" />
-            </span>
-          </div>
-          {refreshing && (
-            <div className="anim-fade flex justify-center pt-3 md:hidden">
-              <span className="rounded-full bg-surface px-3 py-1 text-xs text-ink-2 shadow-card">Syncing…</span>
+          if (jump && grabbing && pending.current) {
+            // A far jump can't be dragged back halfway; finish it first.
+            commit(pending.current)
+          } else pending.current = null
+          const cur = box.current?.querySelector<HTMLElement>('[data-page=current]')
+          const x = e.touches[0].clientX
+          g.current = {
+            x,
+            y: e.touches[0].clientY,
+            dx: 0,
+            dy: 0,
+            base: offset.current,
+            mode: grabbing && offset.current ? 'h' : '',
+            top: (cur?.scrollTop ?? 0) <= 0,
+            samples: [{ x, t: e.timeStamp }],
+          }
+        }}
+        onTouchMove={(e) => {
+          const s = g.current
+          if (!s) return
+          const x = e.touches[0].clientX
+          s.dx = x - s.x
+          s.dy = e.touches[0].clientY - s.y
+          if (!s.mode) {
+            if (Math.abs(s.dx) > 8 && Math.abs(s.dx) > Math.abs(s.dy) * 1.1) {
+              s.mode = 'h'
+              s.x = x // start from here so the page doesn't jump
+              s.dx = 0
+            } else if (signedIn && s.top && s.dy > 10 && s.dy > Math.abs(s.dx)) s.mode = 'v'
+            else if (Math.abs(s.dx) > 10 || Math.abs(s.dy) > 10) s.mode = 'none'
+          }
+          if (s.mode === 'h') {
+            const w = width()
+            const raw = Math.max(-w, Math.min(w, s.base + s.dx))
+            const dir = raw < 0 ? 1 : -1
+            const { order: o, idx: i } = live.current
+            setOffset(o[i + dir] ? raw : rubber(raw, w))
+            s.samples.push({ x, t: e.timeStamp })
+            while (s.samples.length > 2 && e.timeStamp - s.samples[0].t > 90) s.samples.shift()
+          }
+          if (s.mode === 'v') setPull(Math.min(80, s.dy * 0.45))
+        }}
+        onTouchEnd={(e) => {
+          const s = g.current
+          g.current = null
+          if (!s) return
+          if (s.mode === 'h') {
+            const w = width()
+            const first = s.samples[0]
+            const lastS = s.samples[s.samples.length - 1]
+            const dt = e.timeStamp - first.t
+            // px per second, ignoring a finger that stopped before lifting
+            const v = dt > 0 && e.timeStamp - lastS.t < 60 ? ((lastS.x - first.x) / dt) * 1000 : 0
+            const x = offset.current
+            const dir = (x < 0 ? 1 : -1) as 1 | -1
+            const { order: o, idx: i } = live.current
+            const target = o[i + dir]
+            // Where the page would coast to with this speed.
+            const projected = x + v * 0.18
+            const goes = target && Math.sign(projected) === Math.sign(x) && Math.abs(projected) > w * 0.4
+            if (goes) {
+              buzz(6)
+              slide(-dir * w, v, target)
+            } else {
+              slide(0, v, null)
+              if (!target && dir === -1 && (s.dx > 70 || v > 600)) useUI.getState().set({ drawer: true })
+            }
+          }
+          if (s.mode === 'v' && s.dy * 0.45 > 55) {
+            buzz()
+            setRefreshing(true)
+            sync().finally(() => setTimeout(() => setRefreshing(false), 500))
+          }
+          setPull(0)
+        }}
+      >
+        <div ref={track} className="absolute inset-0 will-change-transform">
+          {pages.map(({ view: v, at }) => (
+            <div
+              key={viewKey(v)}
+              data-page={at === 0 ? 'current' : undefined}
+              aria-hidden={at !== 0 || undefined}
+              inert={at !== 0}
+              className="absolute inset-y-0 w-full overflow-x-hidden overflow-y-auto overscroll-contain"
+              style={{ left: `${at * 100}%` }}
+            >
+              {at === 0 && (
+                <>
+                  <div ref={puller} className="flex h-0 items-end justify-center overflow-hidden opacity-0 md:hidden">
+                    <span className="mb-2 grid size-8 place-items-center rounded-full bg-surface text-accent shadow-card">
+                      <Icon name="repeat" className="size-4" />
+                    </span>
+                  </div>
+                  {refreshing && (
+                    <div className="anim-fade flex justify-center pt-3 md:hidden">
+                      <span className="rounded-full bg-surface px-3 py-1 text-xs text-ink-2 shadow-card">Syncing…</span>
+                    </div>
+                  )}
+                </>
+              )}
+              <ViewPage view={v} />
             </div>
-          )}
-          <ViewPage view={view} />
+          ))}
         </div>
-        {peek !== 0 && order[idx + peek] && (
-          <div
-            aria-hidden
-            className="pointer-events-none absolute inset-y-0 w-full overflow-hidden"
-            style={{ left: `${peek * 100}%` }}
-          >
-            <ViewPage view={order[idx + peek]} />
-          </div>
-        )}
       </div>
-    </div>
     </div>
   )
 }
 
-/** Names of all tabs along the top (phones), so you can see where a swipe will take you. */
-function TabStrip({ order, idx, aim }: { order: View[]; idx: number; aim: -1 | 0 | 1 }) {
+/**
+ * Names of all tabs along the top (phones). An underline follows your finger
+ * from tab to tab, so you can always see where a swipe will take you.
+ */
+function TabStrip({ order }: { order: View[] }) {
   const groups = useStore((s) => s.groups)
-  const setView = useStore((s) => s.setView)
+  const nearest = useNearestTab()
   const ref = useRef<HTMLDivElement>(null)
+  const bar = useRef<HTMLSpanElement>(null)
+
   useEffect(() => {
-    const strip = ref.current
-    const el = strip?.querySelector<HTMLElement>('[data-active=true]')
-    if (strip && el) strip.scrollTo({ left: el.offsetLeft - strip.clientWidth / 2 + el.clientWidth / 2, behavior: 'smooth' })
-  }, [idx])
+    const place = (p: number) => {
+      const strip = ref.current
+      const tabs = strip?.querySelectorAll<HTMLElement>('[data-tab]')
+      if (!strip || !tabs?.length || !bar.current) return
+      const pos = Math.max(0, Math.min(tabs.length - 1, p))
+      const a = tabs[Math.floor(pos)]
+      const b = tabs[Math.ceil(pos)]
+      const f = pos - Math.floor(pos)
+      const left = a.offsetLeft + (b.offsetLeft - a.offsetLeft) * f
+      const w = a.offsetWidth + (b.offsetWidth - a.offsetWidth) * f
+      bar.current.style.transform = `translateX(${left + 12}px)`
+      bar.current.style.width = `${Math.max(8, w - 24)}px`
+      strip.scrollLeft = left + w / 2 - strip.clientWidth / 2
+    }
+    const onResize = () => place(pagerPos.get())
+    onResize()
+    const off = pagerPos.subscribe(place)
+    window.addEventListener('resize', onResize)
+    return () => {
+      off()
+      window.removeEventListener('resize', onResize)
+    }
+  }, [order.length, groups])
+
   const names: Record<string, string> = { today: 'Today', upcoming: 'Upcoming', calendar: 'Calendar', completed: 'Done' }
   return (
-    <div
-      ref={ref}
-      data-no-swipe
-      className="no-scrollbar flex shrink-0 gap-1.5 overflow-x-auto border-b border-line bg-surface/90 px-3 pt-[max(0.6rem,env(safe-area-inset-top))] pb-2 backdrop-blur-lg md:hidden"
-    >
-      {order.map((v, i) => {
-        const g = v.kind === 'group' ? groups.find((x) => x.id === v.id) : undefined
-        const active = i === idx
-        const target = aim !== 0 && i === idx + aim
-        return (
-          <button
-            key={v.kind === 'group' ? v.id : v.kind}
-            type="button"
-            data-active={active}
-            onClick={() => setView(v)}
-            className={`flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-sm transition-all ${
-              active
-                ? 'bg-accent font-medium text-accent-ink'
-                : target
-                  ? 'bg-accent-soft font-medium text-accent-text ring-2 ring-accent'
-                  : 'bg-surface-2 text-ink-2'
-            }`}
-          >
-            {g && <span className="size-2 rounded-full" style={{ background: active ? 'currentColor' : groupColor(g) }} />}
-            {g ? g.name : names[v.kind]}
-          </button>
-        )
-      })}
+    <div className="shrink-0 border-b border-line bg-surface/95 pt-[env(safe-area-inset-top)] backdrop-blur-xl md:hidden">
+      <div ref={ref} data-no-swipe className="no-scrollbar relative flex overflow-x-auto px-1">
+        {order.map((v, i) => {
+          const g = v.kind === 'group' ? groups.find((x) => x.id === v.id) : undefined
+          const active = i === nearest
+          return (
+            <button
+              key={viewKey(v)}
+              type="button"
+              data-tab
+              onClick={() => pagerNav.goTo?.(i)}
+              className={`flex shrink-0 items-center gap-1.5 px-3 pt-3 pb-2.5 text-[14px] transition-colors duration-200 ${
+                active ? 'font-semibold text-ink' : 'font-medium text-ink-3'
+              }`}
+            >
+              {g && <span className="size-1.5 rounded-full" style={{ background: groupColor(g) }} />}
+              {g ? g.name : names[v.kind]}
+            </button>
+          )
+        })}
+        <span ref={bar} aria-hidden className="pointer-events-none absolute bottom-0 left-0 h-[3px] rounded-t-full bg-accent will-change-transform" />
+      </div>
     </div>
   )
 }
@@ -519,24 +665,28 @@ function Drawer() {
   const setUI = useUI((s) => s.set)
   const panel = useRef<HTMLElement>(null)
   const shade = useRef<HTMLDivElement>(null)
-  const g = useRef<{ x: number; y: number; dx: number; mode: '' | 'h' | 'none'; lastX: number; lastT: number; v: number } | null>(null)
-  const close = () => setUI({ drawer: false })
-  const place = (x: number, animate: boolean) => {
+  const pos = useRef(0)
+  const stop = useRef<(() => void) | null>(null)
+  const g = useRef<{ x: number; y: number; dx: number; mode: '' | 'h' | 'none'; samples: { x: number; t: number }[] } | null>(null)
+  const place = (x: number) => {
+    pos.current = x
     const p = panel.current
     if (!p) return
-    p.style.transition = animate ? 'transform .22s ease-out' : 'none'
-    p.style.transform = x ? `translateX(${x}px)` : ''
-    if (shade.current) {
-      shade.current.style.transition = animate ? 'opacity .22s' : 'none'
-      shade.current.style.opacity = String(Math.max(0, 1 + x / (p.clientWidth || 300)))
-    }
+    p.style.transform = x ? `translate3d(${x}px,0,0)` : ''
+    if (shade.current) shade.current.style.opacity = String(Math.max(0, 1 + x / (p.clientWidth || 300)))
+  }
+  const close = () => {
+    const w = panel.current?.clientWidth ?? 300
+    stop.current?.()
+    stop.current = spring(pos.current, -w, 0, place, () => setUI({ drawer: false }))
   }
   return (
     <div
       className="fixed inset-0 z-40 md:hidden"
       onTouchStart={(e) => {
+        stop.current?.()
         const x = e.touches[0].clientX
-        g.current = { x, y: e.touches[0].clientY, dx: 0, mode: '', lastX: x, lastT: e.timeStamp, v: 0 }
+        g.current = { x, y: e.touches[0].clientY, dx: 0, mode: '', samples: [{ x, t: e.timeStamp }] }
       }}
       onTouchMove={(e) => {
         const s = g.current
@@ -545,31 +695,38 @@ function Drawer() {
         s.dx = x - s.x
         const dy = e.touches[0].clientY - s.y
         if (!s.mode) {
-          if (Math.abs(s.dx) > 10 && Math.abs(s.dx) > Math.abs(dy)) s.mode = 'h'
-          else if (Math.abs(dy) > 10) s.mode = 'none'
+          if (Math.abs(s.dx) > 8 && Math.abs(s.dx) > Math.abs(dy)) {
+            s.mode = 'h'
+            s.x = x
+            s.dx = 0
+          } else if (Math.abs(dy) > 10) s.mode = 'none'
         }
         if (s.mode === 'h') {
-          place(Math.min(0, s.dx), false)
-          const dt = e.timeStamp - s.lastT
-          if (dt > 0) s.v = (x - s.lastX) / dt
-          s.lastX = x
-          s.lastT = e.timeStamp
+          place(s.dx < 0 ? s.dx : rubber(s.dx, 300) * 0.3)
+          s.samples.push({ x, t: e.timeStamp })
+          while (s.samples.length > 2 && e.timeStamp - s.samples[0].t > 90) s.samples.shift()
         }
       }}
-      onTouchEnd={() => {
+      onTouchEnd={(e) => {
         const s = g.current
         g.current = null
         if (!s || s.mode !== 'h') return
-        const width = panel.current?.clientWidth ?? 300
-        if (s.dx < -width * 0.3 || s.v < -0.45) {
-          place(-width, true)
-          setTimeout(close, 200)
-        } else place(0, true)
+        const w = panel.current?.clientWidth ?? 300
+        const a = s.samples[0]
+        const b = s.samples[s.samples.length - 1]
+        const dt = e.timeStamp - a.t
+        const v = dt > 0 && e.timeStamp - b.t < 60 ? ((b.x - a.x) / dt) * 1000 : 0
+        if (pos.current + v * 0.18 < -w * 0.4) {
+          stop.current = spring(pos.current, -w, v, place, () => setUI({ drawer: false }))
+        } else stop.current = spring(pos.current, 0, v, place)
       }}
     >
       <div ref={shade} className="anim-fade absolute inset-0 bg-overlay" onClick={close} />
-      <aside ref={panel} className="anim-drawer absolute inset-y-0 left-0 w-[82%] max-w-80 border-r border-line bg-surface shadow-pop">
-        <Sidebar onNavigate={close} />
+      <aside
+        ref={panel}
+        className="anim-drawer absolute inset-y-0 left-0 w-[84%] max-w-80 border-r border-line bg-surface shadow-pop will-change-transform"
+      >
+        <Sidebar onNavigate={() => setUI({ drawer: false })} />
       </aside>
     </div>
   )

@@ -63,8 +63,8 @@ export function CalendarView() {
     <Page
       header={
         <Header
-          title={format(month, 'MMMM')}
-          subtitle={`${format(month, 'yyyy')} · tap a day to see or add tasks`}
+          title={<><span className="md:hidden">{format(month, 'MMM')}</span><span className="hidden md:inline">{format(month, 'MMMM')}</span></>}
+          subtitle={format(month, 'yyyy')}
           right={
             <div className="flex items-center gap-1">
               <EventsToggle />
@@ -164,10 +164,11 @@ export function CalendarView() {
         }
         count={open.length + dayEvents.length}
       >
-        {!dayTasks.length && !dayEvents.length && (
+        {!dayTasks.length && !dayEvents.length ? (
           <Empty icon="calendar" title="Nothing on this day" text="Add a task below and it'll be due this day." />
+        ) : (
+          <DayAgenda day={selected} tasks={[...open, ...done]} events={dayEvents} />
         )}
-        <DayAgenda day={selected} tasks={[...open, ...done]} events={dayEvents} />
       </Section>
     </Page>
   )

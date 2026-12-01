@@ -26,15 +26,15 @@ export function Page({ header, children, quickAdd }: { header: ReactNode; childr
   )
 }
 
-export function Header({ title, subtitle, right, dot }: { title: string; subtitle?: ReactNode; right?: ReactNode; dot?: string }) {
+export function Header({ title, subtitle, right, dot }: { title: ReactNode; subtitle?: ReactNode; right?: ReactNode; dot?: string }) {
   return (
-    <header className="mb-6 flex items-start gap-3">
+    <header className="mb-6 flex items-center gap-3">
       <div className="min-w-0 flex-1">
-        <h1 className="flex items-center gap-2.5 text-[28px] leading-tight font-bold tracking-tight text-ink">
+        <h1 className="flex items-center gap-2.5 text-[30px] leading-[1.15] font-bold tracking-[-0.02em] text-ink">
           {dot && <span className="size-3 shrink-0 rounded-full" style={{ background: dot }} />}
           <span className="truncate">{title}</span>
         </h1>
-        {subtitle && <div className="mt-1 text-sm text-ink-3">{subtitle}</div>}
+        {subtitle && <div className="mt-1 truncate text-[13.5px] font-medium text-ink-3">{subtitle}</div>}
       </div>
       {right}
       {/* Search, on phones (computers have it in the sidebar) */}
@@ -52,12 +52,12 @@ export function Header({ title, subtitle, right, dot }: { title: string; subtitl
 
 export function Empty({ icon, title, text }: { icon: IconName; title: string; text?: string }) {
   return (
-    <div className="anim-fade flex flex-col items-center py-16 text-center">
-      <div className="mb-3 grid size-14 place-items-center rounded-2xl bg-accent-soft text-accent">
+    <div data-empty className="anim-fade flex flex-col items-center py-14 text-center">
+      <div className="relative mb-4 grid size-16 place-items-center rounded-[22px] bg-gradient-to-b from-accent-soft to-transparent text-accent ring-1 ring-accent/15">
         <Icon name={icon} className="size-7" />
       </div>
-      <p className="font-medium text-ink">{title}</p>
-      {text && <p className="mt-1 max-w-xs text-sm text-ink-3">{text}</p>}
+      <p className="text-[15px] font-semibold text-ink">{title}</p>
+      {text && <p className="mt-1 max-w-xs text-sm leading-relaxed text-ink-3">{text}</p>}
     </div>
   )
 }
@@ -77,13 +77,15 @@ export function Section({
 }) {
   return (
     <section className="mb-7">
-      <div className="mb-2 flex items-center gap-2 px-1">
-        <h2 className={`text-[13px] font-semibold ${tone ?? 'text-ink-2'}`}>{title}</h2>
-        {count !== undefined && <span className="text-xs text-ink-3">{count}</span>}
+      <div className="mb-2 flex min-h-7 items-center gap-2 px-1">
+        <h2 className={`text-[12px] font-semibold tracking-[0.06em] uppercase ${tone ?? 'text-ink-3'}`}>{title}</h2>
+        {count !== undefined && (
+          <span className="rounded-full bg-surface-3/70 px-1.5 text-[11px] leading-[18px] font-semibold text-ink-3 tabular-nums">{count}</span>
+        )}
         <div className="flex-1" />
         {action}
       </div>
-      <div className="space-y-2">{children}</div>
+      <div className="list-card">{children}</div>
     </section>
   )
 }
@@ -110,7 +112,7 @@ function CompletedList({ tasks, onClear }: { tasks: Task[]; onClear?: () => void
         )}
       </div>
       {open && (
-        <div className="space-y-2">
+        <div className="list-card">
           {tasks.map((t) => (
             <TaskRow key={t.id} task={t} />
           ))}
@@ -154,29 +156,25 @@ export function TodayView() {
     prevActive.current = active.length
   }, [active.length, doneToday.length])
 
-  const hour = new Date().getHours()
-  const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'
 
   return (
     <Page
       header={
         <Header
           title="Today"
-          subtitle={`${greeting} · ${new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}`}
+          subtitle={new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })}
           right={
             total > 0 && (
-              <div className="flex items-center gap-3 rounded-2xl border border-line bg-surface py-2 pr-4 pl-2 shadow-card">
-                <div className="relative">
-                  <ProgressRing value={pct} size={46} />
-                  <span className="absolute inset-0 grid place-items-center text-[10px] font-semibold tracking-tight text-ink">
-                    {pct}%
-                  </span>
-                </div>
-                <div className="text-sm leading-tight">
-                  <div className="font-semibold text-ink">
-                    {doneToday.length} of {total}
+              <div className="flex items-center gap-2.5" title={`${doneToday.length} of ${total} done today`}>
+                <div className="text-right leading-tight">
+                  <div className="text-[15px] font-semibold text-ink tabular-nums">
+                    {doneToday.length}/{total}
                   </div>
-                  <div className="text-xs text-ink-3">done today</div>
+                  <div className="text-[11px] font-medium text-ink-3">done</div>
+                </div>
+                <div className="relative">
+                  <ProgressRing value={pct} size={40} />
+                  <span className="absolute inset-0 grid place-items-center text-[9.5px] font-bold text-ink tabular-nums">{pct}%</span>
                 </div>
               </div>
             )
@@ -397,7 +395,7 @@ export function GroupView({ groupId }: { groupId: string }) {
   return (
     <Page header={<GroupHeader groupId={groupId} count={open.length} />} quickAdd={<QuickAdd key={groupId} groupId={groupId} />}>
       {open.length ? (
-        <div className="space-y-2">
+        <div className="list-card">
           <SortableList items={open} onReorder={reorderTasks} disabled={sort !== 'manual'}>
             {(t, handle) => <TaskRow task={t} handle={handle} />}
           </SortableList>
