@@ -5,6 +5,7 @@ import { byOrder, effectiveProgress, groupColor, subtasksOf, useStore } from '..
 import { WEEKDAY_LETTERS, describeRecurrence, formatDue, toDateStr, todayStr } from '../lib/dates'
 import { PRIORITY_COLORS, PRIORITY_LABELS, type Freq, type Priority, type Recurrence, type Task } from '../lib/types'
 import { Checkbox, Icon, ProgressBar } from './ui'
+import { parseQuickAdd } from '../lib/parse'
 
 const input =
   'w-full rounded-xl border border-transparent bg-surface-2 px-3 py-2 text-ink outline-none placeholder:text-ink-3 focus:border-accent focus:bg-surface'
@@ -274,6 +275,7 @@ function EditorBody({ task, onClose }: { task: Task; onClose: () => void }) {
               aria-label="Start time"
             />
           </div>
+          <TypeTime task={task} update={update} />
           {task.dueTime && <EndTimePicker task={task} update={update} />}
           {task.dueDate && (
             <p className="mt-1.5 text-sm text-ink-3">
@@ -627,6 +629,72 @@ function EndTimePicker({ task, update }: { task: Task; update: (p: Partial<Task>
         )}
       </div>
       {bad && <p className="mt-1 text-xs text-danger">The end time is before the start time.</p>}
+    </div>
+  )
+}
+
+// ---- Type a time in words: "7am-5pm", "fri 3-4pm", "6pm for 1h", "tomorrow 9am" ----
+function TypeTime({ task, update }: { task: Task; update: (p: Partial<Task>) => void }) {
+  const [text, setText] = useState('')
+  const [error, setError] = useState(false)
+  const parsed = text.trim() ? parseQuickAdd(`x ${text}`, []) : null
+  const preview =
+    parsed && (parsed.dueTime || parsed.explicitDate)
+      ? formatDue(
+          parsed.explicitDate ? parsed.dueDate! : (task.dueDate ?? parsed.dueDate!),
+          parsed.dueTime ?? task.dueTime,
+          parsed.dueTime ? parsed.endTime : task.endTime,
+        ).label
+      : ''
+
+  function apply() {
+    if (!parsed || (!parsed.dueTime && !parsed.explicitDate)) {
+      setError(!!text.trim())
+      return
+    }
+    update({
+      // Keep the task's day unless you typed one.
+      dueDate: parsed.explicitDate ? parsed.dueDate : (task.dueDate ?? parsed.dueDate),
+      ...(parsed.dueTime ? { dueTime: parsed.dueTime, endTime: parsed.endTime } : {}),
+      ...(parsed.recurrence ? { recurrence: parsed.recurrence } : {}),
+    })
+    setText('')
+    setError(false)
+  }
+
+  return (
+    <div className="mt-2.5">
+      <div className="flex gap-2">
+        <input
+          value={text}
+          onChange={(e) => {
+            setText(e.target.value)
+            setError(false)
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              apply()
+            }
+          }}
+          placeholder="Or type it: 7am-5pm, fri 3-4pm, 6pm for 1h"
+          enterKeyHint="done"
+          className={`${input} flex-1 py-1.5 text-sm ${error ? 'border-danger' : ''}`}
+          aria-label="Type a time"
+        />
+        {text.trim() && (
+          <button
+            type="button"
+            onClick={apply}
+            className="shrink-0 rounded-xl bg-accent px-3 text-sm font-medium text-accent-ink disabled:opacity-40"
+            disabled={!preview}
+          >
+            Set
+          </button>
+        )}
+      </div>
+      {preview && <p className="mt-1 text-xs text-accent-text">→ {preview}</p>}
+      {error && <p className="mt-1 text-xs text-danger">Couldn't read a time there. Try "7am-5pm" or "fri 3pm".</p>}
     </div>
   )
 }

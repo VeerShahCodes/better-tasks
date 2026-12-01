@@ -10,6 +10,8 @@ export interface Parsed {
   dueDate: string | null
   dueTime: string | null
   endTime: string | null
+  /** True when a day was actually typed (not just assumed from the time). */
+  explicitDate: boolean
   recurrence: Recurrence | null
   priority: Priority
   groupId: string | null
@@ -46,7 +48,7 @@ const niceTime = (h: number, m: number) =>
 
 export function parseQuickAdd(input: string, groups: Group[]): Parsed {
   let text = ` ${input} `
-  const out: Parsed = { title: '', dueDate: null, dueTime: null, endTime: null, recurrence: null, priority: 0, groupId: null, found: [] }
+  const out: Parsed = { title: '', dueDate: null, dueTime: null, endTime: null, explicitDate: false, recurrence: null, priority: 0, groupId: null, found: [] }
   let date = null as Date | null
 
   // Find a pattern, run `fn` on the match, and cut it out of the text.
@@ -205,6 +207,8 @@ export function parseQuickAdd(input: string, groups: Group[]): Parsed {
     }
   }
 
+  out.explicitDate = !!date
+
   // A repeat rule needs a first date.
   if (out.recurrence && !date) {
     const wd = out.recurrence.weekdays
@@ -212,10 +216,11 @@ export function parseQuickAdd(input: string, groups: Group[]): Parsed {
       ? wd.map((d) => nextWeekday(d, true)).sort((a, b) => a.getTime() - b.getTime())[0]
       : today
   }
-  // A time with no date means today, or tomorrow if that time has passed.
+  // A time with no date means today, or tomorrow if that time has passed
+  // (for a range like 7am-5pm: if the end has passed).
   if (time && !date) {
     const now = new Date()
-    const [h, m] = time
+    const [h, m] = (end ?? time) as [number, number]
     date = h * 60 + m > now.getHours() * 60 + now.getMinutes() ? today : addDays(today, 1)
   }
 
