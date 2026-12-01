@@ -212,14 +212,45 @@ async function gapi(conn: Connection, method: string, path: string, body?: unkno
   })
 }
 
-/** Make sure the "Better Tasks" calendar exists (creates it again if you deleted it). */
+const CALENDAR_NAME = 'Better Tasks'
+
+/** "Better Tasks" calendars this app made in your Google account (there should only be one). */
+async function ownCalendars(conn: Connection): Promise<string[]> {
+  const res = await gapi(conn, 'GET', '/users/me/calendarList?maxResults=250')
+  if (!res.ok) return []
+  return ((await res.json()).items ?? [])
+    .filter((c: { summary?: string; accessRole?: string }) => c.summary === CALENDAR_NAME && c.accessRole === 'owner')
+    .map((c: { id: string }) => c.id)
+}
+
+/** Delete extra copies of the Better Tasks calendar (Google only lets us delete calendars this app made). */
+async function removeDuplicateCalendars(conn: Connection, ids?: string[]) {
+  // Only tidy up once we know which calendar is the one in use.
+  if (!conn.calendar_id) return 0
+  let removed = 0
+  for (const id of ids ?? (await ownCalendars(conn))) {
+    if (id === conn.calendar_id) continue
+    const res = await gapi(conn, 'DELETE', `/calendars/${encodeURIComponent(id)}`)
+    if (res.ok || res.status === 404 || res.status === 410) removed++
+  }
+  return removed
+}
+
+/** Make sure the "Better Tasks" calendar exists: reuse the one you have, or make it. */
 async function ensureCalendar(conn: Connection) {
   if (conn.calendar_id) {
     const res = await gapi(conn, 'GET', `/calendars/${encodeURIComponent(conn.calendar_id)}`)
     if (res.ok) return
   }
+  // Reconnecting after a disconnect? Pick up the calendar that's already there.
+  const existing = await ownCalendars(conn)
+  if (existing.length) {
+    conn.calendar_id = existing[0]
+    await admin.from('google_connections').update({ calendar_id: conn.calendar_id }).eq('user_id', conn.user_id)
+    return
+  }
   const res = await gapi(conn, 'POST', '/calendars', {
-    summary: 'Better Tasks',
+    summary: CALENDAR_NAME,
     description: 'Tasks with due dates from Better Tasks',
     timeZone: conn.time_zone,
   })
@@ -338,6 +369,7 @@ async function syncAll(userId: string) {
   const conn = await getConnection(userId)
   if (!conn) return { ok: false, error: 'Google Calendar is not connected' }
   await ensureCalendar(conn)
+  const removedCalendars = await removeDuplicateCalendars(conn)
 
   const tasks: Task[] = []
   for (let from = 0; ; from += 1000) {
@@ -370,12 +402,13 @@ async function syncAll(userId: string) {
     pageToken = page.nextPageToken ?? ''
   } while (pageToken)
 
-  return { ok: true, synced: keep.size, removed }
+  return { ok: true, synced: keep.size, removed, removedCalendars }
 }
 
 // ---------------- Reading your Google Calendar ----------------
 interface CalEvent {
   id: string
+  calendarId: string
   calendar: string
   color: string
   title: string
@@ -398,8 +431,19 @@ async function listEvents(userId: string, timeMin: string, timeMax: string) {
 
   const listRes = await gapi(conn, 'GET', '/users/me/calendarList?maxResults=250')
   if (!listRes.ok) throw new Error(`Could not list calendars (${listRes.status})`)
-  const calendars = ((await listRes.json()).items ?? []).filter(
-    (c: { id: string; selected?: boolean; hidden?: boolean }) => c.id !== conn.calendar_id && c.selected !== false && !c.hidden,
+  const all = (await listRes.json()).items ?? []
+  // Your tasks already show as tasks, so leave out every Better Tasks calendar...
+  const own = all
+    .filter((c: { summary?: string; accessRole?: string }) => c.summary === CALENDAR_NAME && c.accessRole === 'owner')
+    .map((c: { id: string }) => c.id)
+  // ...and quietly tidy up any extra copies left over from reconnecting.
+  if (own.some((id: string) => id !== conn.calendar_id)) {
+    // @ts-ignore EdgeRuntime is provided by Supabase
+    EdgeRuntime.waitUntil(removeDuplicateCalendars(conn, own).catch(console.error))
+  }
+  const calendars = all.filter(
+    (c: { id: string; selected?: boolean; hidden?: boolean }) =>
+      c.id !== conn.calendar_id && !own.includes(c.id) && c.selected !== false && !c.hidden,
   )
 
   const events: CalEvent[] = []
@@ -410,8 +454,10 @@ async function listEvents(userId: string, timeMin: string, timeMax: string) {
       if (!res.ok) return
       for (const e of (await res.json()).items ?? []) {
         if (e.status === 'cancelled') continue
+        if (e.extendedProperties?.private?.taskId) continue // one of your tasks
         events.push({
           id: `${c.id}:${e.id}`,
+          calendarId: c.id,
           calendar: c.summaryOverride ?? c.summary ?? 'Calendar',
           color: c.backgroundColor ?? '#64748b',
           title: e.summary ?? '(No title)',

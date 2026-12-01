@@ -74,8 +74,9 @@ export function DayAgenda({
 /** Invite to show Google Calendar events, for connections made before this was possible. */
 export function EventsPermissionCard() {
   const status = useEvents((s) => s.status)
+  const showEvents = useStore((s) => s.showEvents)
   const showToast = useStore((s) => s.showToast)
-  if (status !== 'needs-permission') return null
+  if (status !== 'needs-permission' || !showEvents) return null
   return (
     <div className="mb-6 flex items-center gap-3 rounded-2xl border border-accent/40 bg-accent-soft p-4">
       <Icon name="calendar" className="size-6 shrink-0 text-accent-text" />

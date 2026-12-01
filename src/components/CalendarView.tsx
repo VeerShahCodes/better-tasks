@@ -17,7 +17,7 @@ import type { Task } from '../lib/types'
 import { Empty, Header, Page, Section } from './Views'
 import { QuickAdd } from './QuickAdd'
 import { Icon } from './ui'
-import { ensureRange, eventsByDay, useEvents } from '../lib/events'
+import { ensureRange, eventsByDay, loadEvents, useEvents, useVisibleEvents } from '../lib/events'
 import { DayAgenda, EventsPermissionCard } from './Events'
 
 export function CalendarView() {
@@ -41,7 +41,7 @@ export function CalendarView() {
   for (let d = first; d <= last; d = addDays(d, 1)) days.push(d)
 
   // Your Google Calendar events for the visible weeks.
-  const events = useEvents((s) => s.events)
+  const events = useVisibleEvents()
   const evByDay = useMemo(() => eventsByDay(events), [events])
   const monthKey = toDateStr(month)
   useEffect(() => {
@@ -67,6 +67,7 @@ export function CalendarView() {
           subtitle={`${format(month, 'yyyy')} · tap a day to see or add tasks`}
           right={
             <div className="flex items-center gap-1">
+              <EventsToggle />
               <button
                 type="button"
                 onClick={goToday}
@@ -169,5 +170,28 @@ export function CalendarView() {
         <DayAgenda day={selected} tasks={[...open, ...done]} events={dayEvents} />
       </Section>
     </Page>
+  )
+}
+
+/** Show or hide your Google Calendar events (only once Calendar is connected). */
+function EventsToggle() {
+  const show = useStore((s) => s.showEvents)
+  const setShow = useStore((s) => s.setShowEvents)
+  const status = useEvents((s) => s.status)
+  if (status === 'off' || status === 'unknown') return null
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        setShow(!show)
+        if (!show) loadEvents()
+      }}
+      className={`grid size-9 place-items-center rounded-lg ${show ? 'text-accent-text hover:bg-surface-2' : 'text-ink-3 hover:bg-surface-2'}`}
+      title={show ? 'Hide Google Calendar events' : 'Show Google Calendar events'}
+      aria-label={show ? 'Hide Google Calendar events' : 'Show Google Calendar events'}
+      aria-pressed={show}
+    >
+      <Icon name={show ? 'eye' : 'eyeOff'} />
+    </button>
   )
 }

@@ -32,12 +32,18 @@ interface State {
   view: View
   theme: Theme
   accent: string
+  /** Show your Google Calendar events in the app. */
+  showEvents: boolean
+  /** Google calendars you've chosen not to show. */
+  hiddenCalendars: string[]
   editingId: string | null
   toast: Toast | null
 
   setView: (view: View) => void
   setTheme: (theme: Theme) => void
   setAccent: (accent: string) => void
+  setShowEvents: (show: boolean) => void
+  toggleCalendar: (id: string) => void
   openTask: (id: string | null) => void
   /** Show a message. Pass `undoable` to offer an Undo button that restores the data from before. */
   showToast: (message: string, undoable?: boolean) => void
@@ -92,12 +98,21 @@ export const useStore = create<State>()(
         view: { kind: 'today' },
         theme: 'system',
         accent: '#4f6cf7',
+        showEvents: true,
+        hiddenCalendars: [],
         editingId: null,
         toast: null,
 
         setView: (view) => set({ view }),
         setTheme: (theme) => set({ theme }),
         setAccent: (accent) => set({ accent }),
+        setShowEvents: (showEvents) => set({ showEvents }),
+        toggleCalendar: (id) =>
+          set((s) => ({
+            hiddenCalendars: s.hiddenCalendars.includes(id)
+              ? s.hiddenCalendars.filter((x) => x !== id)
+              : [...s.hiddenCalendars, id],
+          })),
         openTask: (editingId) => set({ editingId }),
         showToast: (message, undoable = false) => {
           clearTimeout(toastTimer)
@@ -322,7 +337,7 @@ export const useStore = create<State>()(
       name: 'better-tasks',
       version: 1,
       // Only save the data and settings, not temporary UI state.
-      partialize: (s) => ({ groups: s.groups, tasks: s.tasks, view: s.view, theme: s.theme, accent: s.accent }),
+      partialize: (s) => ({ groups: s.groups, tasks: s.tasks, view: s.view, theme: s.theme, accent: s.accent, showEvents: s.showEvents, hiddenCalendars: s.hiddenCalendars }),
     },
   ),
 )

@@ -14,6 +14,7 @@ import {
   type CalendarStatus,
 } from '../lib/sync'
 import { useStore } from '../lib/store'
+import { loadEvents, useCalendars, useEvents } from '../lib/events'
 import { Icon } from './ui'
 
 const LABELS = {
@@ -91,6 +92,7 @@ function CalendarPanel() {
         {status === 'connected' && <span className="text-xs text-success">On</span>}
       </div>
       {status === 'connected' ? (
+        <>
         <div className="mt-1 flex gap-3">
           <button
             type="button"
@@ -98,8 +100,11 @@ function CalendarPanel() {
             className={link}
             onClick={() =>
               run(async () => {
-                const r = await resyncCalendar()
-                showToast(`Calendar up to date (${r.synced} tasks)`)
+                const r = (await resyncCalendar()) as { synced: number; removedCalendars?: number }
+                showToast(
+                  `Calendar up to date (${r.synced} tasks)${r.removedCalendars ? ` · removed ${r.removedCalendars} duplicate calendar${r.removedCalendars === 1 ? '' : 's'}` : ''}`,
+                )
+                loadEvents()
               })
             }
           >
@@ -120,6 +125,8 @@ function CalendarPanel() {
             Disconnect
           </button>
         </div>
+        <EventsSettings />
+        </>
       ) : (
         <>
           {status === 'needs_reconnect' && (
@@ -256,6 +263,65 @@ function SignInDialog({ onClose }: { onClose: () => void }) {
           {mode === 'in' ? 'First time? Create an account' : 'Already have an account? Sign in'}
         </button>
       </div>
+    </div>
+  )
+}
+
+/** Show your Google Calendar events in the app or not, and which calendars. */
+function EventsSettings() {
+  const show = useStore((s) => s.showEvents)
+  const setShow = useStore((s) => s.setShowEvents)
+  const hidden = useStore((s) => s.hiddenCalendars)
+  const toggleCalendar = useStore((s) => s.toggleCalendar)
+  const status = useEvents((s) => s.status)
+  const calendars = useCalendars()
+  const [open, setOpen] = useState(false)
+
+  return (
+    <div className="mt-2 border-t border-line pt-2">
+      <label className="flex cursor-pointer items-center gap-2 text-xs text-ink-2">
+        <span className="flex-1">Show my calendar events</span>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={show}
+          onClick={() => {
+            setShow(!show)
+            if (!show) loadEvents()
+          }}
+          className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${show ? 'bg-accent' : 'bg-surface-3'}`}
+        >
+          <span
+            className={`absolute top-0.5 size-4 rounded-full bg-white shadow transition-all ${show ? 'left-[18px]' : 'left-0.5'}`}
+          />
+        </button>
+      </label>
+      {show && status === 'ok' && calendars.length > 0 && (
+        <>
+          <button type="button" onClick={() => setOpen(!open)} className="mt-1.5 text-xs text-ink-3 hover:text-ink-2">
+            {open ? 'Hide calendar list' : `Choose calendars (${calendars.length - calendars.filter((c) => hidden.includes(c.id)).length} of ${calendars.length} shown)`}
+          </button>
+          {open && (
+            <ul className="mt-1.5 space-y-1">
+              {calendars.map((c) => (
+                <li key={c.id}>
+                  <label className="flex cursor-pointer items-center gap-2 text-xs text-ink-2">
+                    <input
+                      type="checkbox"
+                      checked={!hidden.includes(c.id)}
+                      onChange={() => toggleCalendar(c.id)}
+                      className="size-3.5"
+                      style={{ accentColor: c.color }}
+                    />
+                    <span className="size-2 shrink-0 rounded-full" style={{ background: c.color }} />
+                    <span className="truncate">{c.name}</span>
+                  </label>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
     </div>
   )
 }

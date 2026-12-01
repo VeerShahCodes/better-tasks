@@ -8,7 +8,7 @@ import { TaskRow } from './TaskRow'
 import { Icon, Menu, ProgressRing, SortableList, type IconName } from './ui'
 import { Confetti, StatsCard } from './Fun'
 import { DayAgenda, EventsPermissionCard } from './Events'
-import { eventsByDay, useEvents } from '../lib/events'
+import { eventsByDay, useVisibleEvents } from '../lib/events'
 import { buzz, useUI } from '../lib/ui'
 
 /** Page layout: scrolling content with the quick-add bar stuck to the bottom. */
@@ -140,7 +140,7 @@ export function TodayView() {
   const total = active.length + doneToday.length
   const pct = total ? Math.round((100 * doneToday.length) / total) : 0
   const firstGroup = [...groups].sort(byOrder)[0]
-  const events = useEvents((s) => s.events)
+  const events = useVisibleEvents()
   const todayEvents = eventsByDay(events).get(today) ?? []
 
   // Confetti when you finish the last task due today.
@@ -246,7 +246,7 @@ export function UpcomingView() {
     days.set(t.dueDate!, [...(days.get(t.dueDate!) ?? []), t])
   }
   // Add days that only have calendar events, then sort by date.
-  const events = useEvents((s) => s.events)
+  const events = useVisibleEvents()
   const evByDay = eventsByDay(events)
   for (const d of evByDay.keys()) if (d > today && d <= soonEnd && !days.has(d)) days.set(d, [])
   const dayList = [...days.entries()].sort(([a], [b]) => a.localeCompare(b))

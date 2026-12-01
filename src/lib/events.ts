@@ -1,14 +1,17 @@
 // Your Google Calendar events, shown alongside your tasks (read-only).
 // They're fetched through the "calendar" Edge Function and kept on the device,
 // so they still show when you're offline.
+import { useMemo } from 'react'
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { addDays, format, parseISO } from 'date-fns'
 import { supabase } from './sync'
 import { toDateStr } from './dates'
+import { useStore } from './store'
 
 export interface CalEvent {
   id: string
+  calendarId?: string
   calendar: string
   color: string
   title: string
@@ -40,6 +43,7 @@ let loading: Promise<void> | null = null
 /** Fetch events for a range (defaults to 2 weeks back through 3 months ahead). */
 export function loadEvents(from?: Date, to?: Date): Promise<void> {
   if (loading) return loading
+  if (!useStore.getState().showEvents) return Promise.resolve()
   const start = from ?? addDays(new Date(), -14)
   const end = to ?? addDays(new Date(), 92)
   loading = (async () => {
@@ -128,4 +132,24 @@ export function eventTime(e: CalEvent, day: string) {
   if (!endsToday) return `From ${format(s, 'h:mm a')}`
   const same = format(s, 'a') === format(en, 'a')
   return `${format(s, same ? 'h:mm' : 'h:mm a')} – ${format(en, 'h:mm a')}`
+}
+
+const calKey = (e: CalEvent) => e.calendarId ?? e.calendar
+
+/** The events to show, after your "show events" and per-calendar choices. */
+export function useVisibleEvents(): CalEvent[] {
+  const events = useEvents((s) => s.events)
+  const show = useStore((s) => s.showEvents)
+  const hidden = useStore((s) => s.hiddenCalendars)
+  return useMemo(() => (show ? events.filter((e) => !hidden.includes(calKey(e))) : []), [events, show, hidden])
+}
+
+/** Your Google calendars that have events in the loaded range. */
+export function useCalendars() {
+  const events = useEvents((s) => s.events)
+  return useMemo(() => {
+    const map = new Map<string, { id: string; name: string; color: string }>()
+    for (const e of events) if (!map.has(calKey(e))) map.set(calKey(e), { id: calKey(e), name: e.calendar, color: e.color })
+    return [...map.values()].sort((a, b) => a.name.localeCompare(b.name))
+  }, [events])
 }
